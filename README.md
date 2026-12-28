@@ -76,8 +76,8 @@ export default defineDashboard({
 Le navigateur propose d'installer Vigie, sur ordinateur et sur téléphone, dès qu'elle est en https. Elle porte votre titre et
 votre langue. Sans réseau, elle dit qu'il n'y a pas de connexion : aucun chiffre n'est gardé sur l'appareil.
 
-Pour vos propres icônes, posez ces fichiers dans `public/`. Ceux qui manquent restent ceux de Vigie, et tous se lisent sans mot
-de passe.
+Pour vos propres icônes, posez ces fichiers dans `public/`. Ceux qui manquent restent ceux de Vigie. Les images PNG se lisent
+sans mot de passe.
 
 | Fichier | Taille | Où il sert |
 |---|---|---|

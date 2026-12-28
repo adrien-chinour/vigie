@@ -45,7 +45,7 @@ export function WidgetButton({ shares, title }: { shares: Shares; title: string 
           <SmartphoneIcon />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl sm:p-6">
+      <DialogContent className="max-h-[min(92dvh,calc(100dvh-2*max(var(--safe-top),var(--safe-bottom))))] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-xl sm:p-6">
         {panels && <Maker panels={panels} title={title} />}
       </DialogContent>
     </Dialog>
