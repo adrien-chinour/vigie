@@ -12,6 +12,6 @@ export default defineConfig({
     format: ["esm"],
     platform: "neutral",
     dts: { dtsOnly: true },
-    deps: { alwaysBundle: ["vigie/protocol"], neverBundle: [/^react/] },
+    deps: { alwaysBundle: ["@adrien-chinour/vigie/protocol"], neverBundle: [/^react/] },
   },
 });

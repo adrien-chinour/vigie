@@ -1,5 +1,5 @@
 {
-  "name": "vigie",
+  "name": "@adrien-chinour/vigie",
   "version": "0.3.0",
   "description": "Events, logs, errors, metrics and timings of a JavaScript application, sent to your own Vigie.",
   "keywords": [

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Batch, Signal } from "vigie/protocol";
+import type { Batch, Signal } from "@adrien-chinour/vigie/protocol";
 
 export interface Key {
   project: string;

@@ -1,7 +1,7 @@
 /** `vigie errors`, `vigie session`… : what a terminal, and the agents in it, can ask. */
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
-import { LEVELS } from "vigie/protocol";
+import { LEVELS } from "@adrien-chinour/vigie/protocol";
 import type { Compiled, Scope, Sql } from "@vigie/server/sql";
 import { compile, filters, sql } from "@vigie/server/sql";
 import { browsersOf, errorGroups, logLines, occurrences, signalColumns } from "@vigie/server/questions";

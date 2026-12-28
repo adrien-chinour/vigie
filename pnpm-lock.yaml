@@ -216,15 +216,15 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@adrien-chinour/vigie':
+        specifier: workspace:*
+        version: link:../sdk
       '@vigie/server':
         specifier: workspace:*
         version: link:../server
       deno:
         specifier: 2.9.9
         version: 2.9.9
-      vigie:
-        specifier: workspace:*
-        version: link:../sdk
       vite-plus:
         specifier: 'catalog:'
         version: 1.11.1(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)
@@ -243,6 +243,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@adrien-chinour/vigie':
+        specifier: workspace:*
+        version: link:../sdk
       '@fontsource-variable/instrument-sans':
         specifier: ^6.0.0
         version: 6.0.0
@@ -297,9 +300,6 @@ importers:
       uqr:
         specifier: 0.1.3
         version: 0.1.3
-      vigie:
-        specifier: workspace:*
-        version: link:../sdk
       vite:
         specifier: npm:@voidzero-dev/vite-plus-core@8.4.4001
         version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(jiti@2.7.0)'

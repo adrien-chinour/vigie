@@ -1,6 +1,6 @@
 /** What both the pages and the command ask: a figure is the same wherever it is read. */
-import type { Kind, Level, Source } from "vigie/protocol";
-import { LEVELS } from "vigie/protocol";
+import type { Kind, Level, Source } from "@adrien-chinour/vigie/protocol";
+import { LEVELS } from "@adrien-chinour/vigie/protocol";
 import type { Sql } from "./client/sql.ts";
 import { filters, history, period, sql } from "./client/sql.ts";
 

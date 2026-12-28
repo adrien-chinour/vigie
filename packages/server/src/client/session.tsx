@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "cn";
-import type { Kind } from "vigie/protocol";
+import type { Kind } from "@adrien-chinour/vigie/protocol";
 import { useRows, useVigie } from "./context.ts";
 import { Link, Rows } from "./parts.tsx";
 import type { SignalRow } from "./signals.tsx";
