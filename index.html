@@ -25,7 +25,7 @@
     <div class="page">
       <header>
         <a class="name" href="./"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
-        <nav><a href="#produits">Produits</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+        <nav><a href="#produits">Installer</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
       </header>
       <main>
         <section class="top">
@@ -168,14 +168,24 @@
 theme.css               <u>vos couleurs</u>
 <i>dashboards/</i>
   boutique/orders.tsx   <u>→ Commandes</u>
-  starfall/players.tsx  <u>→ Joueurs</u></pre>
+  starfall/players.tsx  <u>→ Joueurs</u>
+
+<u># la première fois, avec vos mots de passe</u>
+base=https://raw.githubusercontent.com/adrien-chinour/vigie/main/example
+curl -fsSLO $base/compose.yaml
+curl -fsSL $base/.env.example -o .env
+docker compose up -d    <u>→ http://localhost:3100</u></pre>
             </li>
             <li>
               <div>
                 <h3>La commande <code>vigie</code></h3>
                 <p>Un binaire seul, pour interroger votre instance depuis un terminal. Vos agents lisent les mêmes chiffres que vos tableaux de bord.</p>
               </div>
-              <pre class="mono" tabindex="0" aria-label="Exemple de réponse de la commande"><u>$</u> vigie errors starfall --new
+              <pre class="mono" tabindex="0" aria-label="Exemple de réponse de la commande"><u># Linux et macOS</u>
+curl -fsSL https://raw.githubusercontent.com/adrien-chinour/vigie/main/install.sh | sh
+vigie login http://localhost:3100
+
+<u>$</u> vigie errors starfall --new
 <u>error         count  sessions  message</u>
 <s>TypeError</s>     11     8         Cannot read properties of null
 <s>NetworkError</s>  3      3         Sauvegarde refusée</pre>
@@ -185,14 +195,16 @@ theme.css               <u>vos couleurs</u>
                 <h3>Le SDK JavaScript</h3>
                 <p>Pour le navigateur et pour Node, sans dépendance. Il relève seul les erreurs et les visites ; vous nommez le reste.</p>
               </div>
-              <pre class="mono" tabindex="0" aria-label="Exemple d’appels du SDK">vigie.<i>event</i>(<s>"order_paid"</s>, { total: 42 });
+              <pre class="mono" tabindex="0" aria-label="Exemple d’appels du SDK"><u>$</u> npm install vigie
+
+vigie.<i>event</i>(<s>"order_paid"</s>, { total: 42 });
 vigie.<i>error</i>(err, { screen: <s>"panier"</s> });
 vigie.log.<i>warn</i>(<s>"save_retry"</s>, { attempt: 2 });</pre>
             </li>
           </ul>
           <div class="end">
             <a class="cta" href="https://github.com/adrien-chinour/vigie">Voir le dépôt sur GitHub</a>
-            <p>L’image, le binaire et le paquet npm arrivent. En attendant, Vigie se lance depuis son dépôt. Code sous licence MIT.</p>
+            <p>La documentation est dans le dépôt. Code sous licence MIT.</p>
           </div>
         </section>
       </main>
