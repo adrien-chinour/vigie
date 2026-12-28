@@ -62,7 +62,10 @@ export async function startVigie(port: number, locale: "en" | "fr" = "en"): Prom
     stream?.on("data", (chunk: Buffer) => (said += chunk.toString()));
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; ; i++) {
-    if (child.exitCode !== null || i === 150) throw new Error(`Vigie did not start:\n${said}`);
+    if (child.exitCode !== null || i === 150) {
+      child.kill("SIGKILL");
+      throw new Error(`Vigie did not start:\n${said}`);
+    }
     // Something else may listen there: ours says so itself.
     if (said.includes("vigie on :")) break;
     await new Promise((done) => setTimeout(done, 100));
@@ -70,7 +73,7 @@ export async function startVigie(port: number, locale: "en" | "fr" = "en"): Prom
   return {
     url,
     async stop() {
-      if (child.exitCode !== null) return;
+      if (child.exitCode !== null || child.signalCode !== null) return;
       // At once, connections included: an outage does not say goodbye.
       child.kill("SIGKILL");
       await once(child, "exit");

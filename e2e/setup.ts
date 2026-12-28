@@ -7,6 +7,7 @@ import { sourceMaps } from "../packages/sdk/src/vite.ts";
 import type { Batch, Signal } from "../packages/sdk/src/protocol.ts";
 import { ClickHouse } from "../packages/server/src/server/clickhouse.ts";
 import { CLICKHOUSE, DATABASE, keyOf, PORTS, ROOT, startVigie, VIGIE, WORK } from "./stack.ts";
+import type { Server } from "./stack.ts";
 
 const drop = async (): Promise<void> => {
   const root = new ClickHouse({ url: CLICKHOUSE, user: "vigie", password: "vigie", database: undefined });
@@ -33,12 +34,19 @@ export default async function setup(): Promise<() => Promise<void>> {
     drop(),
   ]);
   // One after the other: the first creates the tables.
-  const servers = [await startVigie(PORTS.en, "en"), await startVigie(PORTS.fr, "fr")];
-  await seed();
-  return async () => {
+  const servers: Server[] = [];
+  const stop = async (): Promise<void> => {
     await Promise.all(servers.map((s) => s.stop()));
     await drop();
   };
+  try {
+    for (const locale of ["en", "fr"] as const) servers.push(await startVigie(PORTS[locale], locale));
+    await seed();
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+  return stop;
 }
 
 /** What a visitor may send to look like a page. */

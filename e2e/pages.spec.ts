@@ -16,8 +16,10 @@ async function pagesOf(page: Page, vigie: string, project: string): Promise<stri
   const links = await page
     .locator(`nav a[href^="/p/${project}"]`)
     .evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
-  // Fewer would mean that the menu is not read any more.
-  expect(links.length).toBeGreaterThanOrEqual(4);
+  // Those Vigie comes with, at least.
+  expect(links.map((l) => l.split("/")[3]?.split("?")[0])).toEqual(
+    expect.arrayContaining(["events", "sessions", "errors", "performance", "logs"]),
+  );
   return ["/", ...links, `/p/${project}/session/session-0`].map((path) => vigie + path);
 }
 
@@ -46,6 +48,10 @@ test("every page opens without data", async ({ page }) => {
     await open(page, address);
     await expect(page.getByRole("alert"), address).toHaveCount(0);
   }
+  // The home page shows every project: only a Vigie that has received nothing leaves it empty.
+  await page.route("**/api/query", (route) => route.fulfill({ json: [] }));
+  await open(page, VIGIE);
+  await expect(page.getByText("No signal over this period")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -78,7 +84,8 @@ for (const locale of Object.keys(PORTS) as (keyof typeof PORTS)[])
           await open(page, address);
           const { wide, dark, lang } = await page.evaluate(() => ({
             wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            dark: matchMedia("(prefers-color-scheme: dark)").matches,
+            // As painted, light text: what the browser asks for proves nothing.
+            dark: Number(getComputedStyle(document.body).color.match(/\d+/)?.[0]) > 128,
             lang: document.documentElement.lang,
           }));
           expect({ address, wide, dark, lang }).toEqual({
@@ -98,6 +105,13 @@ test("the choices stay in the address, from a page to another and once reloaded"
   await page.getByRole("combobox", { name: "Release" }).click();
   await page.getByRole("option", { name: "1.1.0" }).click();
   await expect(page).toHaveURL(/release=1\.1\.0/);
+
+  // Another period keeps the release and what the page itself lets choose.
+  await open(page, `${page.url()}&var-event=order_paid`);
+  await page.getByRole("button", { name: "30 d", exact: true }).click();
+  await expect(page).toHaveURL(/period=30d&release=1\.1\.0&var-event=order_paid$/);
+  await page.getByRole("button", { name: "7 d", exact: true }).click();
+  await expect(page).toHaveURL(/period=7d&release=1\.1\.0&var-event=order_paid$/);
 
   const nav = page.getByRole("navigation");
   await nav.getByRole("link", { name: "Logs" }).click();
