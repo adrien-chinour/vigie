@@ -361,7 +361,8 @@ Le serveur ne compile jamais à son démarrage : des pages non compilées sont u
 
 Audience compte un visiteur par `device` et une visite par `session`. Une visite sans `device` compte dans les visites, pas dans les
 visiteurs ni les retours. La durée d'une visite est la plus grande de ses `session_end` ; sans `session_end`, elle n'entre pas dans la
-médiane. Un retour est un visiteur vu deux jours différents, en UTC. Une visite sans `referrer` compte en « Accès direct ».
+médiane. Un retour est un visiteur vu deux jours différents, en UTC. Une visite sans `referrer` compte en « Accès direct ». Les chiffres
+ne lisent que la période : une visite commencée avant elle y compte aussi en « Accès direct », et en « inconnu » pour le reste.
 
 Performances juge LCP, INP et CLS au 75e centile, avec les seuils de Google (2 500 et 4 000 ms, 200 et 500 ms, 0,1 et 0,25 ; égal au
 seuil, dans la meilleure catégorie). Sous 20 mesures, un centile porte la mention « peu de mesures » et n'est pas jugé. Les
