@@ -58,6 +58,11 @@
 :root {
   color-scheme: light dark;
   --radius: 0.625rem;
+  /* What the notch and the bar of the system cover, once installed. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --background: light-dark(#f5f9fa, #0c1d29);
   --card: light-dark(#ffffff, #122835);
   --popover: light-dark(#ffffff, #17303f);

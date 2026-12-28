@@ -110,6 +110,9 @@ const en = {
   copied: "Copied",
   remove: "Delete",
   back: "Back",
+  offline: "No connection",
+  offlineLead: "The figures come back with the network. Vigie keeps none on this device.",
+  retry: "Try again",
 };
 export type Messages = typeof en;
 
@@ -223,6 +226,9 @@ const fr: Messages = {
   copied: "Copié",
   remove: "Supprimer",
   back: "Retour",
+  offline: "Pas de connexion",
+  offlineLead: "Les chiffres reviennent avec le réseau. Vigie n’en garde aucun sur cet appareil.",
+  retry: "Réessayer",
 };
 
 export const MESSAGES: Record<Locale, Messages> = { en, fr };

@@ -71,6 +71,21 @@ export default defineDashboard({
 - `@vigie/dashboards/ui` donne les composants [shadcn/ui](https://ui.shadcn.com) de Vigie, graphiques compris
   (`ChartContainer`, à garnir avec `recharts`).
 
+### Vigie comme une application
+
+Le navigateur propose d'installer Vigie, sur ordinateur et sur téléphone, dès qu'elle est en https. Elle porte votre titre et
+votre langue. Sans réseau, elle dit qu'il n'y a pas de connexion : aucun chiffre n'est gardé sur l'appareil.
+
+Pour vos propres icônes, posez ces fichiers dans `public/`. Ceux qui manquent restent ceux de Vigie, et tous se lisent sans mot
+de passe.
+
+| Fichier | Taille | Où il sert |
+|---|---|---|
+| `favicon.svg` | libre | Onglet et barre du bas, derrière le mot de passe |
+| `icon-192.png`, `icon-512.png` | 192 et 512 px | Application installée |
+| `icon-maskable-512.png` | 512 px, sans transparence, dessin dans le cercle central de 409 px | Android, qui découpe l'icône |
+| `apple-touch-icon.png` | 180 px, sans transparence | iPhone et iPad |
+
 ### Un widget sur votre téléphone
 
 Le bouton au téléphone, en haut d'un tableau de bord, crée une adresse publique qui ne donne que les chiffres choisis. Scannez

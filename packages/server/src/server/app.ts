@@ -15,6 +15,7 @@ import type { Key } from "./ingest.ts";
 import { importToken, isKey, readImport } from "./import.ts";
 import { hashKey, toRows } from "./ingest.ts";
 import { FILE, Maps, parseMap } from "./maps.ts";
+import { ICONS, manifest, serviceWorker } from "./pwa.ts";
 import { page, PAGE_SCRIPT, promptOf } from "./widget-page.ts";
 import type { Kept } from "./widgets.ts";
 import { isSpec, UUID, Widgets, WIDGETS } from "./widgets.ts";
@@ -180,6 +181,17 @@ export function createApp(options: AppOptions): Hono {
     );
   });
 
+  const files = (path?: string): ReturnType<typeof serveStatic> =>
+    serveStatic({
+      root: options.staticDir ?? "",
+      ...(path ? { path } : {}),
+      // Only the names of assets/ change with their content: a browser asks for the others again.
+      onFound: (_, c) => {
+        if (!c.req.path.startsWith("/assets/")) c.header("Cache-Control", "no-cache");
+      },
+    });
+  if (options.staticDir) for (const name of ICONS) app.get(`/${name}`, files(name));
+
   let failures = { since: 0, counts: new Map<string, number>() };
   app.use(async (c, next) => {
     if (!admin && !tokens.size) return c.notFound();
@@ -208,6 +220,15 @@ export function createApp(options: AppOptions): Hono {
   });
 
   app.get("/api/config", (c) => c.json(config));
+  app.get("/manifest.webmanifest", (c) =>
+    c.body(JSON.stringify(manifest(config)), 200, {
+      "Content-Type": "application/manifest+json",
+      "Cache-Control": "no-cache",
+    }),
+  );
+  app.get("/sw.js", (c) =>
+    c.body(serviceWorker(config), 200, { "Content-Type": "text/javascript", "Cache-Control": "no-cache" }),
+  );
 
   // The SQL comes from the browser of whoever is signed in. What it may do is set by the reader's account: read the
   // signals, within limits. The JSON type keeps other sites from posting here with the password a browser remembers.
@@ -274,9 +295,8 @@ export function createApp(options: AppOptions): Hono {
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
   if (options.staticDir) {
-    const root = options.staticDir;
-    app.use(serveStatic({ root }));
-    app.get("*", serveStatic({ root, path: "index.html" }));
+    app.use(files());
+    app.get("*", files("index.html"));
   }
   return app;
 }

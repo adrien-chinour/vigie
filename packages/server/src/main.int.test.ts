@@ -31,7 +31,14 @@ import { Button } from "@vigie/dashboards/ui";
 const Mine = () => <Button>{String(useState(1)[0])}{typeof Bar}</Button>;
 export default defineDashboard({ title: "Orders of the shop", render: () => <Grid><Mine /></Grid> });`,
   );
+  await mkdir(join(instance, "public"));
+  await writeFile(join(instance, "public/icon-192.png"), "mine");
   await run(instance, "build");
+  const icon = (name: string) => readFile(join(instance, "dist/public", name));
+  expect((await icon("icon-192.png")).toString()).toBe("mine");
+  expect(await icon("icon-512.png")).toEqual(
+    await readFile(join(import.meta.dirname, "../icons/icon-512.png")),
+  );
   expect((await readdir(join(instance, "dist"))).sort()).toEqual([
     "migrations",
     "package.json",

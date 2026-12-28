@@ -8,11 +8,14 @@ import home from "./dashboards/home.tsx";
 import logs from "./dashboards/logs.tsx";
 import sessions from "./dashboards/sessions.tsx";
 import { Registry } from "./registry.ts";
-import { applyTheme, readTheme } from "./theme.ts";
+import { applyTheme, paintBar, readTheme } from "./theme.ts";
 
 /** Draws Vigie with the dashboards of an instance: modules by path. Called by the page that the CLI generates. */
 export async function mount(modules: Record<string, unknown>, folder: string): Promise<void> {
   applyTheme(readTheme());
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintBar);
+  // Only an https address, or this machine, may have one.
+  if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
   const own = Object.fromEntries(
     Object.entries(modules).map(([path, module]) => [path.slice(folder.length), module]),
   );

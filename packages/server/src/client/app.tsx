@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { motion, MotionConfig } from "motion/react";
 import type { PublicConfig } from "../config.ts";
+import { useConnection } from "./connection.ts";
 import type { Vigie } from "./context.ts";
 import { createLink, useRows, useScopedQuery, useVigie, VigieContext } from "./context.ts";
 import { Choice, Control, PeriodChoice } from "./controls.tsx";
@@ -10,12 +11,14 @@ import { valuesOf } from "./define.ts";
 import { Dock } from "./dock.tsx";
 import { createFormat } from "./format.ts";
 import { navigate, parse, PERIODS, useAddress } from "./location.ts";
+import type { Messages } from "./messages.ts";
 import { MESSAGES, read } from "./messages.ts";
 import { Guard, Link } from "./parts.tsx";
 import type { Registry } from "./registry.ts";
 import { Session } from "./session.tsx";
 import { Shares, SharedContext } from "./share.ts";
 import { period, sql } from "./sql.ts";
+import { Button } from "./ui/button.tsx";
 import { TooltipProvider } from "./ui/tooltip.tsx";
 import { WidgetButton } from "./widgets.tsx";
 
@@ -24,6 +27,7 @@ const YEAR = 365 * 86_400_000;
 export function App({ config, registry }: { config: PublicConfig; registry: Registry }) {
   const address = useAddress();
   const now = useNow();
+  const { retry } = useConnection();
   const vigie = useMemo((): Vigie => {
     const view = parse(new URL(address));
     const { ms, step } = PERIODS[view.period];
@@ -43,6 +47,8 @@ export function App({ config, registry }: { config: PublicConfig; registry: Regi
   useEffect(() => {
     document.title = [title, view.project, config.title].filter(Boolean).join(" · ");
   }, [title, view.project, config.title]);
+  // Rather than figures that would pass for those of now.
+  if (retry) return <Offline messages={messages} retry={retry} />;
   return (
     <VigieContext value={vigie}>
       <TooltipProvider delayDuration={200}>
@@ -69,6 +75,19 @@ export function App({ config, registry }: { config: PublicConfig; registry: Regi
     </VigieContext>
   );
 }
+
+const Offline = ({ messages, retry }: { messages: Messages; retry: () => void }): ReactNode => (
+  <main
+    role="alert"
+    className="grid min-h-dvh place-content-center justify-items-center gap-3 p-6 text-center"
+  >
+    <h1 className="text-2xl font-semibold">{messages.offline}</h1>
+    <p className="mb-3 text-muted-foreground">{messages.offlineLead}</p>
+    <Button className="h-11 rounded-full px-6 text-base" onClick={retry}>
+      {messages.retry}
+    </Button>
+  </main>
+);
 
 /** Makes `render` a component of its own. */
 const Render = ({ dashboard, values }: { dashboard: Dashboard; values: Values<Variables> }): ReactNode =>
@@ -118,10 +137,10 @@ function Page({
         projects={[...new Set([...seen.map((p) => p.project), project])].filter(Boolean)}
       />
       {/* The bottom margin lets the end of the page rise above the dock. */}
-      <main className="mx-auto flex w-full max-w-[96rem] flex-col px-3 pt-5 pb-28 sm:px-6 sm:pt-7">
+      <main className="mx-auto flex w-full max-w-[96rem] flex-col pt-[calc(1.25rem+var(--safe-top))] pr-[max(0.75rem,var(--safe-right))] pb-[calc(7rem+var(--safe-bottom))] pl-[max(0.75rem,var(--safe-left))] sm:pt-[calc(1.75rem+var(--safe-top))] sm:pr-[max(1.5rem,var(--safe-right))] sm:pl-[max(1.5rem,var(--safe-left))]">
         <h1 className="mb-4 flex min-h-12 items-center px-1 text-3xl font-semibold">{title}</h1>
         {!view.session && (
-          <div className="glass sticky top-3 z-30 mb-5 flex max-w-full items-center gap-1 self-start overflow-x-auto rounded-full p-1 [scrollbar-width:none] lg:-mt-16 lg:self-end">
+          <div className="glass sticky top-[calc(0.75rem+var(--safe-top))] z-30 mb-5 flex max-w-full items-center gap-1 self-start overflow-x-auto rounded-full p-1 [scrollbar-width:none] lg:-mt-16 lg:self-end">
             {Object.entries(dashboard?.variables ?? {}).map(([name, variable]) => (
               <Control key={`${project}/${view.slug}/${name}`} name={name} variable={variable} />
             ))}
