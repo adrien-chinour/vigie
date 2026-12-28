@@ -123,3 +123,6 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
   };
   timer = setTimeout(step, 2400);
 }
+
+// The picture opens in the theme it is shown in.
+$("shot").addEventListener("click", (e) => (e.currentTarget.href = e.currentTarget.querySelector("img").currentSrc));

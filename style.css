@@ -198,10 +198,38 @@ header nav {
   line-height: 1.02;
   letter-spacing: -0.03em;
 }
+.top > div {
+  flex: 1 1 340px;
+  max-width: 480px;
+}
 .top p {
-  flex: 1 1 300px;
-  max-width: 400px;
   font-size: 17px;
+}
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding-top: 18px;
+}
+.start small {
+  flex-basis: 100%;
+  font-size: 14px;
+  color: var(--dim);
+}
+.try {
+  padding-bottom: 12px;
+  font-size: 15px;
+  color: var(--dim);
+}
+
+/* Code that scrolls sideways glows on the edge that hides something: the covers move with the text, the glow does not. */
+.source, .products pre {
+  background:
+    linear-gradient(90deg, #0c1d29 50%, transparent) left / 72px 100% no-repeat local,
+    linear-gradient(270deg, #0c1d29 50%, transparent) right / 72px 100% no-repeat local,
+    linear-gradient(90deg, #41a9d8a6, transparent) left / 30px 100% no-repeat scroll,
+    linear-gradient(270deg, #41a9d8a6, transparent) right / 30px 100% no-repeat scroll, #0c1d29;
 }
 
 /* The code and its screen */
@@ -214,7 +242,7 @@ header nav {
   box-shadow: 0 0 0 1px var(--line), 0 40px 80px -34px var(--lift);
 }
 .editor {
-  flex: 1 1 440px;
+  flex: 1 1 490px;
   display: flex;
   flex-direction: column;
   color-scheme: dark;
@@ -243,7 +271,6 @@ header nav {
   padding: 22px 26px;
   overflow-x: auto;
   white-space: pre;
-  background: #0c1d29;
   color: #c9d9e1;
   font-size: 15px;
   line-height: 28px;
@@ -373,6 +400,23 @@ header nav {
   color: var(--dim);
 }
 
+/* The real screen */
+.shot {
+  padding-top: 72px;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 22px;
+  box-shadow: 0 0 0 1px var(--line), 0 40px 80px -34px var(--lift);
+}
+@media (max-width: 760px) {
+  .shot img {
+    border-radius: 10px;
+  }
+}
+
 /* Two arguments */
 .pair {
   padding-top: 96px;
@@ -413,24 +457,6 @@ header nav {
 }
 .diff .more {
   background: light-dark(#d9efe2, #1d4030);
-}
-.chat {
-  padding: 18px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.chat .said {
-  align-self: flex-end;
-  max-width: 88%;
-  padding: 10px 16px;
-  border-radius: 16px 16px 4px;
-  background: var(--blue);
-  color: var(--onblue);
-}
-.chat .mono {
-  font-size: 14px;
-  overflow-wrap: anywhere;
 }
 
 /* Questions and their pages */
@@ -721,7 +747,7 @@ header nav {
 /* The three products */
 .products li {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 20px 56px;
   align-items: center;
   padding: 32px 0;
@@ -739,9 +765,7 @@ header nav {
 .products pre {
   padding: 18px 22px;
   overflow-x: auto;
-  font-size: 14px;
   border-radius: 12px;
-  background: #0c1d29;
   color: #c9d9e1;
   box-shadow: 0 0 0 1px var(--line);
 }
@@ -753,7 +777,10 @@ header nav {
   text-decoration: none;
   color: #e6b877;
 }
+/* Prompts and remarks stay out of a copied command. */
 .products pre u {
+  -webkit-user-select: none;
+  user-select: none;
   text-decoration: none;
   color: #94acba;
 }

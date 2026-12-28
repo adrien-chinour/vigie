@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Vigie, vos tableaux de bord sont des composants React</title>
-    <meta name="description" content="Erreurs, visites, événements et logs de tous vos projets, dans des tableaux de bord écrits en React. Libre et hébergé chez vous." />
+    <meta name="description" content="Vigie collecte les erreurs, les visites et les logs de vos projets, sur votre serveur. Vous écrivez les écrans en React et SQL." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://adrien-chinour.github.io/vigie/" />
     <meta property="og:title" content="Vigie, vos tableaux de bord sont des composants React" />
-    <meta property="og:description" content="Erreurs, visites, événements et logs de tous vos projets, dans des tableaux de bord écrits en React." />
+    <meta property="og:description" content="Vigie collecte les erreurs, les visites et les logs de vos projets, sur votre serveur. Vous écrivez les écrans en React et SQL." />
     <meta property="og:image" content="https://adrien-chinour.github.io/vigie/apercu.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -30,8 +30,17 @@
       <main>
         <section class="top">
           <h1>Vos tableaux de bord sont des composants React</h1>
-          <p>Pas d’éditeur à la souris ni de JSON à exporter : un fichier, dans votre dépôt. Changez une valeur bleue, l’écran suit.</p>
+          <div>
+            <p>Vigie collecte les erreurs, les visites et les logs de vos projets, sur votre serveur. Vous écrivez les écrans en React et SQL.</p>
+            <div class="start">
+              <a class="cta" href="#produits">Installer Vigie</a>
+              <a href="https://github.com/adrien-chinour/vigie">Voir le dépôt GitHub</a>
+              <small>Projet jeune, encore en évolution.</small>
+            </div>
+          </div>
         </section>
+
+        <p class="try">Changez une valeur bleue, l’écran suit.</p>
 
         <section class="bench" id="bench" aria-label="Le code d’un tableau de bord et son écran">
           <div class="editor">
@@ -121,6 +130,16 @@
         </section>
         <p class="note">Chaque fichier du dossier devient une entrée du menu. Données simulées ; la carte est celle de Starfall, redessinée en plus simple.</p>
 
+        <figure class="shot">
+          <a href="combat-light.webp" id="shot">
+            <picture>
+              <source srcset="combat-dark.webp" media="(prefers-color-scheme: dark)" />
+              <img src="combat-light.webp" width="2800" height="2000" loading="lazy" alt="Tableau de bord Combat de Starfall : carte des morts par zone, morts par jour, classements par zone et par cause (ouvrir en grand)" />
+            </picture>
+          </a>
+          <figcaption class="note">Une capture de Vigie : le tableau de bord Combat de Starfall, sur 30 jours. Données simulées, le 29 décembre 2026.</figcaption>
+        </figure>
+
         <section class="pair">
           <div>
             <h2>Il se relit comme le reste</h2>
@@ -128,13 +147,8 @@
             <div class="card mono diff"><span class="dim">dashboards/starfall/players.tsx</span><span>   &lt;TimeSeries</span><span class="less">-    title="Sessions"</span><span class="less">-    kind="bar"</span><span class="more">+    title="Joueurs par heure"</span><span class="more">+    kind="area"</span><span>     query={players}</span></div>
           </div>
           <div>
-            <h2>Votre agent sait l’écrire</h2>
-            <p>C’est du React et du SQL, dans votre dépôt. Demandez un graphique, relisez le fichier, gardez-le.</p>
-            <div class="card chat">
-              <p class="said">Montre-moi où les joueurs perdent leur vaisseau</p>
-              <div class="mono"><span class="dim">Nouveau</span> dashboards/starfall/deaths.tsx<br /><span class="dim">Nouveau</span> components/DeathMap.tsx</div>
-              <p class="dim" style="font-size: 14px">Exemple d’échange.</p>
-            </div>
+            <h2>Pourquoi Vigie</h2>
+            <p>Vigie ne cherche pas à remplacer Grafana, Umami ou Sentry. Pour mes projets, qui restent simples, je voulais une seule interface, avec les fonctions importantes de chacun dont j’ai besoin et des écrans dont j’écris le code.</p>
           </div>
         </section>
 
@@ -156,13 +170,13 @@
         </section>
 
         <section class="wide" id="produits">
-          <h2>Un serveur, une commande, un SDK</h2>
+          <h2>Installer Vigie</h2>
           <p>Le serveur suffit pour commencer. La commande et le SDK s’ajoutent là où vous en avez besoin.</p>
           <ul class="products">
             <li>
               <div>
                 <h3>Le serveur</h3>
-                <p>Une image Docker, avec sa base ClickHouse dans le même fichier compose. Elle compile elle-même votre dossier <code class="mono">dashboards/</code> : ni Node ni outil de build chez vous.</p>
+                <p>Une image Docker, avec sa base ClickHouse dans le même fichier compose. Elle compile elle-même votre dossier <code class="mono">dashboards/</code>, sans rien d’autre à installer.</p>
               </div>
               <pre class="mono" tabindex="0" aria-label="Contenu d’une instance">compose.yaml
 theme.css               <u>vos couleurs</u>
@@ -182,10 +196,11 @@ docker compose up -d    <u>→ http://localhost:3100</u></pre>
                 <p>Un binaire seul, pour interroger votre instance depuis un terminal. Vos agents lisent les mêmes chiffres que vos tableaux de bord.</p>
               </div>
               <pre class="mono" tabindex="0" aria-label="Exemple de réponse de la commande"><u># Linux et macOS</u>
-curl -fsSL https://raw.githubusercontent.com/adrien-chinour/vigie/main/install.sh | sh
+curl -fsSL \
+  https://raw.githubusercontent.com/adrien-chinour/vigie/main/install.sh | sh
 vigie login http://localhost:3100
 
-<u>$</u> vigie errors starfall --new
+<u>$ </u>vigie errors starfall --new
 <u>error         count  sessions  message</u>
 <s>TypeError</s>     11     8         Cannot read properties of null
 <s>NetworkError</s>  3      3         Sauvegarde refusée</pre>
@@ -195,7 +210,7 @@ vigie login http://localhost:3100
                 <h3>Le SDK JavaScript</h3>
                 <p>Pour le navigateur et pour Node, sans dépendance. Il relève seul les erreurs et les visites ; vous nommez le reste.</p>
               </div>
-              <pre class="mono" tabindex="0" aria-label="Exemple d’appels du SDK"><u>$</u> npm install @adrien-chinour/vigie
+              <pre class="mono" tabindex="0" aria-label="Exemple d’appels du SDK"><u>$ </u>npm install @adrien-chinour/vigie
 
 vigie.<i>event</i>(<s>"order_paid"</s>, { total: 42 });
 vigie.<i>error</i>(err, { screen: <s>"panier"</s> });
