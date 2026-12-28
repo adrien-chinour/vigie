@@ -1,6 +1,6 @@
 {
   "name": "@adrien-chinour/vigie",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Events, logs, errors, metrics and timings of an application, sent to Vigie.",
   "license": "MIT",
   "files": [

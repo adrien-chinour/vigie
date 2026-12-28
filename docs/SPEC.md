@@ -315,7 +315,7 @@ de se servir du mot de passe retenu par le navigateur.
 ### Produit et instance
 
 Une instance est un petit dépôt qui dépend de Vigie : `vigie.config.ts` (titre, langue, thème), `dashboards/`, `theme.css`,
-`public/`. `vigie dev` montre les changements en direct ; `vigie build` écrit dans `dist/` tout ce qu'il faut pour tourner,
+`public/`, et `about/`, des fichiers servis à tous sous `/about/`, sans mot de passe. `vigie dev` montre les changements en direct ; `vigie build` écrit dans `dist/` tout ce qu'il faut pour tourner,
 sans rien à installer (`node dist/server.js`). Le dossier `instance/` de ce dépôt est l'instance standard : aucune page
 propre, réglée par `VIGIE_TITLE` et `VIGIE_LOCALE` (`en` ou `fr`), dont l'image Docker est tirée.
 

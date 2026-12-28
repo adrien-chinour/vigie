@@ -1,3 +1,6 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import type { ClickHouse } from "./clickhouse.ts";
@@ -130,4 +133,25 @@ it("lets a token run queries, and nothing else", async () => {
   for (let i = 0; i < 10; i++) expect((await post("/api/query", "wrong")).status).toBe(401);
   expect((await post("/api/query", "token")).status).toBe(429);
   expect(insert).not.toHaveBeenCalled();
+});
+
+it("shows the about folder to everyone, and only it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vigie-"));
+  await mkdir(join(root, "about"));
+  await writeFile(join(root, "about/index.html"), "hello");
+  await writeFile(join(root, "server.js"), "private");
+  const app = createApp({
+    writer: { insert: vi.fn(), ping: () => Promise.resolve(true), query: () => Promise.resolve([]) },
+    reader: { query: () => Promise.resolve([]) },
+    keys: new Map(),
+    config: { title: "Demo", locale: "fr" },
+    admin: { user: "a", password: "b" },
+    aboutDir: join(root, "about"),
+  });
+  expect(await (await app.request("/about/")).text()).toBe("hello");
+  expect((await app.request("/about")).headers.get("location")).toBe("/about/");
+  for (const path of ["/about/%2e%2e/server.js", "/about/..%2fserver.js", "/about/none"])
+    expect(await (await app.request(path)).text()).not.toBe("private");
+  expect((await app.request("/")).status).toBe(401);
+  await rm(root, { recursive: true });
 });

@@ -25,6 +25,8 @@ export interface AppOptions {
   /** Hashes of the tokens of the command: they run queries, and nothing else. */
   tokens?: ReadonlySet<string>;
   staticDir?: string | undefined;
+  /** Pages of the instance for everyone, under /about/. */
+  aboutDir?: string | undefined;
   now?: () => number;
   log?: (message: string) => void;
 }
@@ -145,6 +147,17 @@ export function createApp(options: AppOptions): Hono {
     }
     return c.json({ accepted: file }, 202);
   });
+
+  if (options.aboutDir) {
+    // Before the password: this folder, and nothing else.
+    const files = serveStatic({
+      root: options.aboutDir,
+      rewriteRequestPath: (path) => path.slice("/about".length),
+      onFound: (_, c) => c.header("Cache-Control", "no-cache"),
+    });
+    app.get("/about", (c) => c.redirect("/about/", 301));
+    app.get("/about/*", files, (c) => c.text("Not found", 404));
+  }
 
   let failures = { since: 0, counts: new Map<string, number>() };
   app.use(async (c, next) => {

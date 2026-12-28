@@ -1,6 +1,6 @@
 {
   "name": "@adrien-chinour/vigie-app",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Vigie: observability and product analytics, with dashboards written in React.",
   "license": "MIT",
   "bin": {

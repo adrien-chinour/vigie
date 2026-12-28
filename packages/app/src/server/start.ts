@@ -9,6 +9,8 @@ export interface StartOptions {
   migrations: string;
   /** Built pages. Without them only the API answers. */
   pages?: string;
+  /** Pages for everyone, under /about/. */
+  about?: string;
   port: number;
   hostname?: string;
 }
@@ -41,6 +43,7 @@ export async function start(config: Config, options: StartOptions): Promise<numb
     tokens: parseTokens(env.VIGIE_TOKENS ?? ""),
     admin: user && password ? { user, password } : undefined,
     staticDir: options.pages,
+    aboutDir: options.about,
   });
   return new Promise((resolve) => {
     const { port, hostname } = options;

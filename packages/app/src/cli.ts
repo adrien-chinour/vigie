@@ -28,6 +28,8 @@ const home = resolve(import.meta.dirname, "..");
 const migrations = resolve(home, "migrations");
 /** Entry points written by us, from what the instance holds. */
 const work = resolve(instance, ".vigie");
+/** Pages of the instance that need no password. */
+const about = resolve(instance, "about");
 const configFile = resolve(instance, "vigie.config.ts");
 
 async function prepare(): Promise<Config> {
@@ -77,7 +79,7 @@ const dir = import.meta.dirname;
 await start(config, {
   migrations: \`\${dir}/migrations\`,
   pages: \`\${dir}/public\`,
-  port: Number(process.env.PORT ?? 3000),
+${existsSync(about) ? '  about: dir + "/about",\n' : ""}  port: Number(process.env.PORT ?? 3000),
 });
 `,
   };
@@ -103,7 +105,7 @@ async function dev(): Promise<void> {
   const { ADMIN_USER = "admin", ADMIN_PASSWORD = "admin", PORT = "3100" } = process.env;
   Object.assign(process.env, { ADMIN_USER, ADMIN_PASSWORD });
   const config = await prepare();
-  const port = await start(config, { migrations, port: 0, hostname: "127.0.0.1" });
+  const port = await start(config, { migrations, about, port: 0, hostname: "127.0.0.1" });
   const target = `http://127.0.0.1:${port}`;
   const { createServer } = await import("vite");
   const server = await createServer({
@@ -120,6 +122,7 @@ async function dev(): Promise<void> {
           headers: { Authorization: `Basic ${btoa(`${ADMIN_USER}:${ADMIN_PASSWORD}`)}` },
         },
         "/ingest": target,
+        "/about": target,
       },
     },
   });
@@ -152,6 +155,7 @@ async function build(): Promise<void> {
       rollupOptions: { output: { format: "es", entryFileNames: "server.js" } },
     },
   });
+  if (existsSync(about)) await cp(about, resolve(out, "about"), { recursive: true });
   await cp(migrations, resolve(out, "migrations"), { recursive: true });
   await writeFile(resolve(out, "package.json"), '{ "type": "module" }\n');
 }

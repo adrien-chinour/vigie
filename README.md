@@ -34,6 +34,7 @@ package.json              @adrien-chinour/vigie-app, react, react-dom
 vigie.config.ts           titre, langue, thème
 dashboards/shop/orders.tsx
 theme.css                 vos couleurs
+about/index.html          facultatif : une page pour tout le monde, sans mot de passe, sous /about/
 ```
 
 ```tsx
