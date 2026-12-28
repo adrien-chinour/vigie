@@ -1,0 +1,370 @@
+import { gzipSync } from "node:zlib";
+import { createVigie } from "@adrien-chinour/vigie/node";
+import type { Batch } from "@adrien-chinour/vigie/protocol";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { App } from "../client/app.tsx";
+import errors from "../client/dashboards/errors.tsx";
+import events from "../client/dashboards/events.tsx";
+import home from "../client/dashboards/home.tsx";
+import logs from "../client/dashboards/logs.tsx";
+import sessions from "../client/dashboards/sessions.tsx";
+import { Registry } from "../client/registry.ts";
+import type { Compiled, Param, Sql } from "../client/sql.ts";
+import { compile, filters, history, period, sql } from "../client/sql.ts";
+import type { Ask } from "../read.ts";
+import { read as vigieRead } from "../read.ts";
+import { createApp } from "./app.ts";
+import { ClickHouse, createReader, migrate } from "./clickhouse.ts";
+import { hashKey } from "./ingest.ts";
+
+const options = {
+  url: process.env.CLICKHOUSE_URL ?? "http://localhost:8124",
+  user: "vigie",
+  password: "vigie",
+  database: "vigie_test",
+};
+const migrations = `${import.meta.dirname}/../../migrations`;
+const root = new ClickHouse({ ...options, database: undefined });
+let writer: ClickHouse;
+let reader: ClickHouse;
+let app: ReturnType<typeof createApp>;
+
+beforeAll(async () => {
+  await root.run("DROP DATABASE IF EXISTS vigie_test SYNC");
+  expect(await migrate(options, migrations)).toContain("0001_signals.sql");
+  writer = new ClickHouse(options);
+  // Creates system.query_log, which the reader must not see.
+  await root.run("SYSTEM FLUSH LOGS");
+  reader = new ClickHouse(await createReader(options, "it's a \\ test"));
+  app = createApp({
+    writer,
+    reader,
+    keys: new Map([[hashKey("secret"), { project: "demo", env: "prod" }]]),
+    config: { title: "Vigie", locale: "en" },
+    admin: { user: "a", password: "b" },
+  });
+});
+afterAll(async () => {
+  await root.run("DROP USER IF EXISTS vigie_test_reader");
+  await root.run("DROP DATABASE IF EXISTS vigie_test SYNC");
+});
+
+const send = (batch: Partial<Batch>) =>
+  app.request("/ingest/v1", {
+    method: "POST",
+    headers: { Authorization: "Bearer secret" },
+    body: JSON.stringify({ sentAt: Date.now(), source: "browser", release: "1.0.0", signals: [], ...batch }),
+  });
+async function run<Row>(query: Compiled): Promise<Row[]> {
+  const res = await app.request("/api/query", {
+    method: "POST",
+    headers: { Authorization: `Basic ${btoa("a:b")}`, "Content-Type": "application/json" },
+    body: JSON.stringify(query),
+  });
+  const text = await res.text();
+  expect(res.status, `${text}\n${query.sql}`).toBe(200);
+  return JSON.parse(text) as Row[];
+}
+const read = <Row>(query: Sql<Row>): Promise<Row[]> =>
+  run(
+    compile(query, {
+      project: "demo",
+      env: "prod",
+      release: "",
+      since: Date.now() - 3_600_000,
+      until: Date.now() + 60_000,
+      step: 3600,
+    }),
+  );
+
+/** Draws a page as the browser first does, and gives the queries it asks. */
+function queriesOf(address: string): Compiled[] {
+  const asked: Compiled[] = [];
+  vi.stubGlobal("location", { href: `http://vigie.test${address}` });
+  recorded = (query) => asked.push(query);
+  renderToStaticMarkup(
+    createElement(App, {
+      config: { title: "Vigie", locale: "en" },
+      registry: new Registry({ home, events, sessions, errors, logs }),
+    }),
+  );
+  return asked;
+}
+let recorded: (query: Compiled) => void = () => {};
+vi.mock(import("../client/sql.ts"), async (original) => {
+  const module = await original();
+  return {
+    ...module,
+    compile: (...args: Parameters<typeof module.compile>) => {
+      const compiled = module.compile(...args);
+      recorded(compiled);
+      return compiled;
+    },
+  };
+});
+
+it("applies a migration once", async () => {
+  expect(await migrate(options, migrations)).toEqual([]);
+});
+
+it("counts once a batch sent twice, even a second later", async () => {
+  const batch: Partial<Batch> = {
+    id: "batch-1",
+    session: "session-1",
+    device: "device-1",
+    signals: [
+      {
+        t: Date.now(),
+        kind: "event",
+        name: "session_start",
+        data: { browser: "firefox", os: "linux", touch: true },
+      },
+      { t: Date.now(), kind: "event", name: "built", data: { type: "port", level: 2 } },
+      { t: Date.now(), kind: "error", name: "TypeError", message: "boom", stack: "Error\n at f (a.js:1:2)" },
+    ],
+  };
+  expect((await send(batch)).status).toBe(202);
+  await new Promise((done) => setTimeout(done, 1000));
+  expect((await send(batch)).status).toBe(202);
+  expect(await read(sql`SELECT count() AS n, uniqExact(session) AS s FROM signals WHERE ${filters}`)).toEqual(
+    [{ n: 3, s: 1 }],
+  );
+});
+
+it("shows a request of the server in the session of its visitor", async () => {
+  const vigie = createVigie({
+    release: "1.0.0",
+    endpoint: "http://vigie.test",
+    key: "secret",
+    fetch: (async (url: string, init: RequestInit) =>
+      app.request(new URL(url).pathname, init)) as unknown as typeof fetch,
+  });
+  await vigie.request({ "x-vigie-session": "session-1" }).span("GET /api/save", () => "ok");
+  await vigie.flush();
+  const rows = await read(
+    sql`SELECT source, kind, name FROM signals WHERE session = ${"session-1"} ORDER BY time, received_at, seq`,
+  );
+  expect(rows.map((r) => [r.source, r.kind, r.name])).toEqual([
+    ["browser", "event", "session_start"],
+    ["browser", "event", "built"],
+    ["browser", "error", "TypeError"],
+    ["server", "span", "GET /api/save"],
+  ]);
+});
+
+it.each([
+  ["/", 1],
+  ["/p/demo", 4],
+  ["/p/demo/events?var-event=built&release=1.0.0", 6],
+  ["/p/demo/sessions?var-errors=&var-event=built", 4],
+  ["/p/demo/session/session-1", 3],
+  ["/p/demo/errors?var-search=boom&var-new=", 5],
+  ["/p/demo/errors?var-error=0123456789abcdef&release=1.0.0", 9],
+  ["/p/demo/logs?var-search=it%27s&var-level=warn", 2],
+])("runs every query of %s, within the limits of the reader", async (address, least) => {
+  const queries = queriesOf(address);
+  expect(new Set(queries.map((q) => q.sql)).size).toBeGreaterThanOrEqual(least);
+  for (const query of queries) await run(query);
+});
+
+it("finds a session by what happened in it", async () => {
+  const find = (vars: string): Promise<object[]> => {
+    const all = queriesOf(`/p/demo/sessions?${vars}`);
+    return run(all.find((q) => q.sql.includes("latest_release"))!);
+  };
+  expect(await find("var-errors=&var-event=built")).toMatchObject([
+    { session: "session-1", browser: "firefox", os: "linux", touch: true, events: 2, errors: 1 },
+  ]);
+  expect(await find("var-event=other")).toEqual([]);
+});
+
+it("answers the questions of an agent, from an error to what led to it", async () => {
+  const ask: Ask = <Row>(query: Compiled) => run<Row>(query);
+  const json = async (...args: string[]): Promise<any> =>
+    JSON.parse(await vigieRead([...args, "--json"], ask)).data;
+  await send({
+    id: "batch-2",
+    session: "session-2",
+    device: "device-2",
+    release: "1.1.0",
+    signals: [
+      {
+        t: Date.now(),
+        kind: "log",
+        name: "save_retry",
+        level: "warn",
+        message: "it's late",
+        data: { attempt: 2 },
+      },
+      { t: Date.now(), kind: "log", name: "ready", level: "info" },
+      { t: Date.now(), kind: "error", name: "TypeError", message: "boom", stack: "Error\n at f (a.js:3:4)" },
+      {
+        t: Date.now(),
+        kind: "error",
+        name: "RangeError",
+        message: "size 12",
+        stack: "Error\n at g (b.js:1:2)",
+      },
+      { t: Date.now(), kind: "metric", name: "fps", value: 30 },
+    ],
+  });
+
+  expect(await json("status")).toMatchObject([
+    { project: "demo", env: "prod", sessions: 2, errors: 3, distinct_errors: 2 },
+  ]);
+
+  // The same error at another line of the next release is the same error.
+  const groups = await json("errors", "demo");
+  expect(groups).toMatchObject([
+    {
+      error: "TypeError",
+      count: 2,
+      sessions: 2,
+      releases: ["1.0.0", "1.1.0"],
+      born_in: "1.0.0",
+      is_new: true,
+    },
+    { error: "RangeError", count: 1, born_in: "1.1.0" },
+  ]);
+  expect(await json("errors", "demo", "--grep", "SIZE")).toHaveLength(1);
+
+  const one = await json("error", groups[1].fingerprint.slice(0, 8));
+  expect(one).toMatchObject({ project: "demo", latest: [{ stack: "Error\n at g (b.js:1:2)" }] });
+  expect(one.before.map((s: { name: string }) => s.name)).toEqual([
+    "save_retry",
+    "ready",
+    "TypeError",
+    "RangeError",
+  ]);
+  expect((await json("error", groups[0].fingerprint)).browsers).toEqual([
+    { browser: "firefox, linux", sessions: 1 },
+  ]);
+  expect(await json("error", "ffff")).toBeNull();
+
+  expect(await json("session", "session-2")).toHaveLength(5);
+  expect(await json("logs", "demo", "--level", "warn", "--grep", "it's")).toMatchObject([
+    { name: "save_retry" },
+  ]);
+  expect(await json("logs", "demo")).toHaveLength(2);
+
+  const compared = await json("compare", "demo", "1.0.0", "1.1.0");
+  expect(compared.releases.map((r: { release: string }) => r.release)).toEqual(["1.0.0", "1.1.0"]);
+  expect(compared.errors[0]).toMatchObject({ old: 0, new: 1, error: "RangeError: size 12" });
+  expect(await json("catalog", "demo")).toContainEqual(
+    expect.objectContaining({ kind: "event", name: "built", fields: { level: ["Int64"], type: ["String"] } }),
+  );
+  expect(await json("sql", "SELECT count() AS n FROM signals WHERE kind = 'metric'")).toEqual([{ n: 1 }]);
+  // Each answer can be read too.
+  for (const args of [
+    ["status"],
+    ["errors", "demo"],
+    ["error", groups[0].fingerprint],
+    ["compare", "demo", "1.0.0", "9"],
+    ["catalog", "demo"],
+    ["session", "session-1"],
+  ])
+    expect(await vigieRead(args, ask)).not.toMatch(/undefined|NaN|\[object/);
+});
+
+it("reads the stacks of a build with the map its server sent", async () => {
+  const map = {
+    version: 3,
+    sources: ["../src/game.ts"],
+    sourcesContent: ["one;\n  repair('it\\'s \\\\ é');\n"],
+    names: [],
+    mappings: "AACE",
+  };
+  const post = (body: BodyInit, file = "index-abc12345.js", secret = "secret") =>
+    app.request(`/ingest/v1/maps?release=2.0.0&file=${file}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}` },
+      body,
+    });
+  const body = new Uint8Array(gzipSync(JSON.stringify(map)));
+  expect((await post(body, undefined, "wrong")).status).toBe(401);
+  expect((await post("plain text")).status).toBe(400);
+  expect((await post(body, "../x.js")).status).toBe(400);
+  expect((await post(body)).status).toBe(202);
+  expect((await post(body)).status).toBe(202);
+
+  const stack = "Error: lost\n    at a (https://game.test/assets/index-abc12345.js:1:2)";
+  await send({
+    id: "batch-maps",
+    release: "2.0.0",
+    signals: [{ t: Date.now(), kind: "error", name: "Error", message: "lost", stack }],
+  });
+  const [row] = await read<{ stack: string }>(
+    sql`SELECT stack FROM signals WHERE message = 'lost' AND ${filters}`,
+  );
+  expect(row?.stack).toBe("Error: lost\n    at src/game.ts:2:3\n        > repair('it\\'s \\\\ é');");
+  // The sources are not for whoever reads the signals.
+  const asked = await app.request("/api/query", {
+    method: "POST",
+    headers: { Authorization: `Basic ${btoa("a:b")}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ sql: "SELECT map FROM maps", params: {} }),
+  });
+  expect(asked.status).toBe(400);
+});
+
+it("imports a history once, and tells who was there before the period", async () => {
+  const old = Date.now() - 40 * 86_400_000;
+  const at = (received_at: number, device: string) =>
+    JSON.stringify({
+      received_at,
+      t: received_at,
+      kind: "event",
+      name: "played",
+      source: "browser",
+      release: "0.9.0",
+      device,
+      session: `${device}-s`,
+    });
+  const body = [at(old, "veteran"), at(Date.now() - 1000, "veteran"), at(Date.now() - 1000, "newcomer")].join(
+    "\n",
+  );
+  for (let i = 0; i < 2; i++) {
+    const res = await app.request("/api/import/demo/prod", {
+      method: "POST",
+      headers: { Authorization: `Basic ${btoa("a:b")}`, "Content-Type": "application/x-ndjson" },
+      body,
+    });
+    expect(await res.json()).toEqual({ accepted: 3, refused: [] });
+  }
+  expect(await read(sql`SELECT count() AS n FROM signals WHERE ${history} AND name = 'played'`)).toEqual([
+    { n: 3 },
+  ]);
+  const fresh = sql`
+    SELECT device FROM (SELECT device, min(received_at) AS first FROM signals WHERE ${history} AND name = 'played' GROUP BY device)
+    WHERE first IN (SELECT received_at FROM signals WHERE ${period})`;
+  expect(await read(fresh)).toEqual([{ device: "newcomer" }]);
+});
+
+it.each<Param>([
+  "' OR 1=1 --",
+  "back\\slash \\n \\' tab\t line\n é 🌊",
+  "",
+  42,
+  -1.5,
+  true,
+  ["it's", "a\\b", "new\nline", ""],
+])("gives a value back as it was: %j", async (value) => {
+  expect(await read(sql`SELECT ${value} AS value`)).toEqual([{ value }]);
+});
+
+it("refuses rows in another format", async () => {
+  await expect(reader.query("SELECT 1 FORMAT CSV")).rejects.toThrow(/FORMAT/);
+});
+
+it.each([
+  "INSERT INTO signals (project) VALUES ('x')",
+  "SELECT * FROM url('http://localhost:1', 'CSV', 'a String')",
+  "SELECT * FROM file('/etc/passwd', 'CSV', 'a String')",
+  "SELECT * FROM migrations",
+  "SELECT * FROM system.query_log",
+  "SET max_execution_time = 1000",
+  "DROP TABLE signals",
+])("refuses the reader: %s", async (sql) => {
+  await expect(reader.query(sql)).rejects.toThrow(/privileges|readonly/i);
+});

@@ -1,0 +1,13 @@
+# Local database. Production uses the same image (docker/clickhouse).
+services:
+  clickhouse:
+    build: docker/clickhouse
+    environment:
+      CLICKHOUSE_USER: vigie
+      CLICKHOUSE_PASSWORD: vigie
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    mem_limit: 2g
+    ports: ["127.0.0.1:8124:8123"]
+    volumes: ["clickhouse:/var/lib/clickhouse"]
+volumes:
+  clickhouse:

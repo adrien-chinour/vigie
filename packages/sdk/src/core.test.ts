@@ -1,0 +1,190 @@
+import { expect, it, vi } from "vitest";
+import type { Platform } from "./core.ts";
+import { BATCH, Core, defineCatalog, MAX_QUEUE, reporter } from "./core.ts";
+import type { Batch } from "./protocol.ts";
+import { LIMITS, parseBatch } from "./protocol.ts";
+
+function setup(over: Partial<Platform> = {}, enabled = () => true) {
+  const sent: Batch[] = [];
+  const answer = { ok: true, status: 202 };
+  const jobs: { job: () => void; ms: number }[] = [];
+  let ids = 0;
+  const platform: Platform = {
+    source: "browser",
+    now: () => 1000,
+    id: () => `batch-${++ids}`,
+    send: async (body) => {
+      sent.push(JSON.parse(body) as Batch);
+      return { ...answer };
+    },
+    identity: () => ({ session: "session-1" }),
+    later: (job, ms) => void jobs.push({ job, ms }),
+    errorWindow: null,
+    ...over,
+  };
+  const core = new Core({ release: "1.0.0", endpoint: "/api/vigie", enabled }, platform);
+  return { core, sent, answer, jobs };
+}
+
+it("sends what waits in one batch the collector accepts", async () => {
+  const { core, sent } = setup();
+  const catalog = defineCatalog({ built: { description: "", data: { type: "string", level: "number?" } } });
+  const vigie = reporter<typeof catalog>(core);
+  vigie.event("built", { type: "port" });
+  vigie.log.warn("save_retry", { attempt: 2, message: "timeout" });
+  vigie.metric("fps", 58);
+  vigie.error(new TypeError("boom"), { screen: "city" });
+  await core.flush();
+  expect(sent).toHaveLength(1);
+  const { signals } = parseBatch(sent[0]);
+  expect(signals.map((s) => [s.kind, s.name, s.value, s.level, s.message])).toEqual([
+    ["event", "built", undefined, undefined, undefined],
+    ["log", "save_retry", undefined, "warn", "timeout"],
+    ["metric", "fps", 58, undefined, undefined],
+    ["error", "TypeError", undefined, "error", "boom"],
+  ]);
+  expect(signals[3]?.stack).toContain("core.test.ts");
+  expect(core.pending).toBe(0);
+});
+
+it("sends a failed batch again with the same id and content, before the newer signals", async () => {
+  const { core, sent, answer } = setup();
+  core.add("event", "first");
+  answer.ok = false;
+  answer.status = 503;
+  await core.flush();
+  core.add("event", "second");
+  answer.ok = true;
+  await core.flush();
+  expect(sent.map((b) => [b.id, b.signals.map((s) => s.name)])).toEqual([
+    ["batch-1", ["first"]],
+    ["batch-1", ["first"]],
+    ["batch-2", ["second"]],
+  ]);
+});
+
+it("drops a batch refused for good", async () => {
+  const { core, answer } = setup();
+  core.add("event", "first");
+  answer.ok = false;
+  answer.status = 400;
+  await core.flush();
+  expect(core.pending).toBe(0);
+});
+
+it("keeps everything when the network throws, within a bound, the newest kept", async () => {
+  const { core, sent } = setup({ send: () => Promise.reject(new Error("offline")) });
+  for (let i = 0; i < 100; i++) core.add("event", `old${i}`);
+  await core.flush();
+  for (let i = 0; i < MAX_QUEUE; i++) core.add("event", `new${i}`);
+  expect(core.pending).toBeLessThanOrEqual(MAX_QUEUE);
+  expect(core.pending).toBeGreaterThan(MAX_QUEUE - BATCH);
+  expect(sent).toEqual([]);
+});
+
+it("splits by count and by size, so that a closing page can still send", async () => {
+  const { core, sent } = setup();
+  for (let i = 0; i < BATCH + 1; i++) core.add("event", "e");
+  await core.flush();
+  expect(sent.map((b) => b.signals.length)).toEqual([BATCH, 1]);
+  sent.length = 0;
+  for (let i = 0; i < 10; i++) core.add("log", "l", { stack: "s".repeat(LIMITS.stack) });
+  await core.flush(true);
+  expect(sent.length).toBeGreaterThan(1);
+  for (const batch of sent) expect(JSON.stringify(batch).length).toBeLessThan(64_000);
+});
+
+it("sends again a batch already on its way when the page closes", async () => {
+  let release = (): void => {};
+  const bodies: Batch[] = [];
+  const { core } = setup({
+    send: (body, closing) => {
+      bodies.push(JSON.parse(body) as Batch);
+      return closing
+        ? Promise.resolve({ ok: true, status: 202 })
+        : new Promise((done) => (release = () => done({ ok: true, status: 202 })));
+    },
+  });
+  core.add("event", "first");
+  const slow = core.flush();
+  await core.flush(true);
+  release();
+  await slow;
+  expect(bodies.map((b) => b.id)).toEqual(["batch-1", "batch-1"]);
+  expect(core.pending).toBe(0);
+});
+
+it("records and sends nothing once the user refused", async () => {
+  let on = true;
+  const { core, sent } = setup({}, () => on);
+  core.add("event", "before");
+  on = false;
+  core.add("event", "after");
+  await core.flush();
+  await core.flush(true);
+  on = true;
+  await core.flush();
+  expect(sent).toEqual([]);
+});
+
+it("does nothing without an endpoint", async () => {
+  const later = vi.fn<Platform["later"]>();
+  const send = vi.fn<Platform["send"]>();
+  const { core } = setup({ later, send });
+  later.mockClear();
+  const off = new Core(
+    { release: "1" },
+    { ...(core as unknown as { platform: Platform }).platform, later, send },
+  );
+  reporter(off).error(new Error("x"));
+  await off.flush();
+  expect(later).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("sends an error at once, and stops counting a repeated one", async () => {
+  const { core, sent, jobs } = setup();
+  for (let i = 0; i < 20; i++) core.addError(new Error("same"));
+  for (let i = 0; i < 100; i++) core.addError(new Error(`other ${i}`));
+  expect(jobs.filter((j) => j.ms <= 1000)).toHaveLength(1);
+  jobs.find((j) => j.ms <= 1000)?.job();
+  await vi.waitFor(() => expect(core.pending).toBe(0));
+  const signals = sent.flatMap((b) => b.signals);
+  expect(signals.filter((s) => s.message === "same")).toHaveLength(5);
+  expect(signals).toHaveLength(50);
+});
+
+it("never throws into the application", async () => {
+  const boom = () => {
+    throw new Error("internal");
+  };
+  const { core } = setup({ now: boom, identity: boom });
+  const vigie = reporter(core);
+  vigie.event("e");
+  vigie.metric("m", 1);
+  vigie.log.error("l");
+  const loop: { self?: unknown } = {};
+  loop.self = loop;
+  vigie.error(loop);
+  vigie.error(undefined);
+  vigie.error(Symbol("s"));
+  await core.flush();
+});
+
+it("types the events of the catalog", () => {
+  const { core } = setup();
+  const catalog = defineCatalog({
+    opened: { description: "" },
+    built: { description: "", data: { type: "string", level: "number?" } },
+  });
+  const vigie = reporter<typeof catalog>(core);
+  vigie.event("opened");
+  vigie.event("built", { type: "port", level: 2 });
+  // @ts-expect-error -- not in the catalog
+  vigie.event("other");
+  // @ts-expect-error -- `type` is missing
+  vigie.event("built", { level: 2 });
+  // @ts-expect-error -- `level` is a number
+  vigie.event("built", { type: "port", level: "2" });
+  expect(core.pending).toBe(5);
+});

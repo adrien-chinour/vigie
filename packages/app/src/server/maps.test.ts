@@ -1,0 +1,61 @@
+import { expect, it, vi } from "vitest";
+import type { ClickHouse } from "./clickhouse.ts";
+import { fingerprint } from "./ingest.ts";
+import { Maps, parseMap } from "./maps.ts";
+
+// Columns 0 and 10 of the only line: line 2 of game.ts, then line 1 of a library.
+const map = JSON.stringify({
+  version: 3,
+  sources: ["../../src/game.ts", "../../node_modules/.pnpm/three@1/node_modules/three/src/a.js"],
+  sourcesContent: ["const a = 1;\n  return hull.of(ship);\n", null],
+  names: [],
+  mappings: "AACE,UCDF",
+});
+function setup(rows: object[] = [{ map }]) {
+  let time = 0;
+  const query = vi.fn(() => Promise.resolve(rows));
+  const insert = vi.fn(() => Promise.resolve());
+  const maps = new Maps({ query: query as unknown as ClickHouse["query"], insert }, () => time);
+  return { maps, query, insert, later: (ms: number) => (time += ms) };
+}
+const url = "https://game.test/assets/index-abc12345.js";
+
+it("gives the lines of the sources, with their code, whatever the browser", async () => {
+  const { maps, query } = setup();
+  const read = [
+    "    at repair (src/game.ts:2:3)",
+    "        > return hull.of(ship);",
+    "    at node_modules/three/src/a.js:1:1",
+  ].join("\n");
+  expect(
+    await maps.read("game", "1", `TypeError: x\n    at Xe.repair (${url}:1:3)\n    at ${url}:1:12`),
+  ).toBe(`TypeError: x\n${read}`);
+  expect(await maps.read("game", "1", `repair@${url}:1:3\nb@${url}:1:12`)).toBe(read);
+  expect(query).toHaveBeenCalledTimes(1);
+});
+
+it("gives one group to an error, built twice", async () => {
+  const { maps } = setup();
+  const of = async (stack: string) => fingerprint("TypeError", "x", await maps.read("game", "1", stack));
+  expect(await of(`TypeError: x\n    at ab (${url}:1:3)`)).toBe(
+    await of(`TypeError: x\n    at zt (${url.replace("abc12345", "zzz99999")}:1:5)`),
+  );
+});
+
+it("leaves a stack without a map, and looks again later or when the map comes", async () => {
+  const { maps, query, later } = setup([]);
+  const stack = `Error: x\n    at a (${url}:1:3)\n    at native`;
+  expect(await maps.read("game", "1", stack)).toBe(stack);
+  await maps.read("game", "1", stack);
+  expect(query).toHaveBeenCalledTimes(1);
+  later(60_000);
+  await maps.read("game", "1", stack);
+  expect(query).toHaveBeenCalledTimes(2);
+  await maps.keep("game", "1", "index-abc12345.js", map);
+  await maps.read("game", "1", stack);
+  expect(query).toHaveBeenCalledTimes(3);
+});
+
+it("refuses what is not a source map", () => {
+  for (const wrong of ["null", "{}", '{"version":3}', "x"]) expect(() => parseMap(wrong)).toThrow();
+});

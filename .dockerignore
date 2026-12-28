@@ -1,0 +1,8 @@
+.git
+**/node_modules
+**/dist
+**/*.test.ts
+.env
+docs
+docker
+**/.vigie

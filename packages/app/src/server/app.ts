@@ -1,0 +1,222 @@
+import { timingSafeEqual } from "node:crypto";
+import { gunzip } from "node:zlib";
+import { promisify } from "node:util";
+import { InvalidBatch, LIMITS, parseBatch, RELEASE } from "@adrien-chinour/vigie/protocol";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
+import type { PublicConfig } from "../config.ts";
+import type { ClickHouse, Value } from "./clickhouse.ts";
+import { ClickHouseError } from "./clickhouse.ts";
+import type { Key } from "./ingest.ts";
+import { importToken, isKey, readImport } from "./import.ts";
+import { hashKey, toRows } from "./ingest.ts";
+import { FILE, Maps, parseMap } from "./maps.ts";
+
+export interface AppOptions {
+  writer: Pick<ClickHouse, "insert" | "ping" | "query">;
+  reader: Pick<ClickHouse, "query">;
+  keys: Map<string, Key>;
+  config: PublicConfig;
+  /** Access to the dashboards. Without it they answer 404. */
+  admin?: { user: string; password: string } | undefined;
+  /** Hashes of the tokens of the command: they run queries, and nothing else. */
+  tokens?: ReadonlySet<string>;
+  staticDir?: string | undefined;
+  now?: () => number;
+  log?: (message: string) => void;
+}
+
+/** A source map, compressed then not. */
+const MAP_BYTES = 16 * 1024 * 1024;
+const MAP_TEXT = 64 * 1024 * 1024;
+
+/** Wrong passwords accepted per address and per window. */
+const ATTEMPTS = 10;
+const ATTEMPT_WINDOW = 600_000;
+
+const same = (a: string, b: string): boolean =>
+  timingSafeEqual(Buffer.from(hashKey(a), "hex"), Buffer.from(hashKey(b), "hex"));
+
+/** Cloudflare's header first, then the proxy chain. */
+const clientOf = (c: Context): string =>
+  c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+
+const isValue = (v: unknown): v is Value =>
+  ["string", "number", "boolean"].includes(typeof v) ||
+  (Array.isArray(v) && v.every((item) => typeof item === "string"));
+
+function isQuery(x: unknown): x is { sql: string; params: Record<string, { value: Value }> } {
+  if (typeof x !== "object" || x === null || !("sql" in x) || !("params" in x)) return false;
+  const { sql, params } = x;
+  if (typeof sql !== "string" || typeof params !== "object" || params === null) return false;
+  return Object.entries(params).every(
+    ([name, p]: [string, unknown]) =>
+      /^\w+$/.test(name) && typeof p === "object" && p !== null && "value" in p && isValue(p.value),
+  );
+}
+
+export function createApp(options: AppOptions): Hono {
+  const {
+    writer,
+    reader,
+    keys,
+    config,
+    admin,
+    tokens = new Set(),
+    now = Date.now,
+    log = console.error,
+  } = options;
+  const maps = new Maps(writer, now);
+  const keyOf = (c: Context): Key | undefined => {
+    const [, secret] = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "") ?? [];
+    return secret ? keys.get(hashKey(secret)) : undefined;
+  };
+  const app = new Hono();
+  app.use(
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        // The charts write their colours in a <style>.
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+      },
+    }),
+  );
+
+  app.get("/api/health", (c) => c.json({ ok: true }));
+  app.get("/api/health/ready", async (c) => {
+    const ok = await writer.ping();
+    return c.json({ ok }, ok ? 200 : 503);
+  });
+
+  app.post("/ingest/v1", bodyLimit({ maxSize: LIMITS.bytes }), async (c) => {
+    const key = keyOf(c);
+    if (!key) return c.json({ error: "unknown key" }, 401);
+    let batch;
+    try {
+      batch = parseBatch(JSON.parse(await c.req.text()));
+    } catch (e) {
+      if (!(e instanceof InvalidBatch) && !(e instanceof SyntaxError)) throw e;
+      return c.json({ error: `invalid batch: ${e instanceof InvalidBatch ? e.message : "not JSON"}` }, 400);
+    }
+    for (const signal of batch.signals)
+      if (signal.kind === "error" && signal.stack && batch.source === "browser")
+        try {
+          signal.stack = await maps.read(key.project, batch.release, signal.stack);
+        } catch (e) {
+          // An error with the stack of the build is better than none.
+          log(`stack left as it is: ${String(e)}`);
+        }
+    if (batch.signals.length)
+      try {
+        await writer.insert("signals", toRows(batch, key, now()), `${key.project}:${key.env}:${batch.id}`);
+      } catch (e) {
+        log(`insertion failed: ${String(e)}`);
+        return c.json({ error: "try again" }, 503);
+      }
+    return c.json({ accepted: batch.signals.length }, 202);
+  });
+
+  // Sent by the server of an application, which alone holds its key: a build needs no secret.
+  app.post("/ingest/v1/maps", bodyLimit({ maxSize: MAP_BYTES }), async (c) => {
+    const key = keyOf(c);
+    if (!key) return c.json({ error: "unknown key" }, 401);
+    const { release = "", file = "" } = c.req.query();
+    if (!RELEASE.test(release) || !FILE.test(file))
+      return c.json({ error: "release and file expected" }, 400);
+    let map: string;
+    try {
+      const raw = await promisify(gunzip)(await c.req.arrayBuffer(), { maxOutputLength: MAP_TEXT });
+      map = raw.toString("utf8");
+      parseMap(map);
+    } catch {
+      return c.json({ error: "a source map, compressed with gzip, expected" }, 400);
+    }
+    try {
+      await maps.keep(key.project, release, file, map);
+    } catch (e) {
+      log(`source map not kept: ${String(e)}`);
+      return c.json({ error: "try again" }, 503);
+    }
+    return c.json({ accepted: file }, 202);
+  });
+
+  let failures = { since: 0, counts: new Map<string, number>() };
+  app.use(async (c, next) => {
+    if (!admin && !tokens.size) return c.notFound();
+    if (now() - failures.since > ATTEMPT_WINDOW) failures = { since: now(), counts: new Map() };
+    const client = clientOf(c);
+    const failed = failures.counts.get(client) ?? 0;
+    if (failed >= ATTEMPTS) return c.text("Too many attempts", 429);
+    const [, token] = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "") ?? [];
+    if (token) {
+      if (!tokens.has(hashKey(token))) {
+        failures.counts.set(client, failed + 1);
+        return c.json({ error: "unknown token" }, 401);
+      }
+      if (c.req.path !== "/api/query") return c.json({ error: "a token only runs queries" }, 403);
+      return next();
+    }
+    if (!admin) return c.notFound();
+    const [, encoded] = /^Basic (.+)$/.exec(c.req.header("authorization") ?? "") ?? [];
+    const given = encoded ? Buffer.from(encoded, "base64").toString("utf8") : "";
+    if (!same(given, `${admin.user}:${admin.password}`)) {
+      // A browser asks once without credentials: not an attempt.
+      if (encoded) failures.counts.set(client, failed + 1);
+      return c.text("Unauthorized", 401, { "WWW-Authenticate": 'Basic realm="Vigie", charset="UTF-8"' });
+    }
+    await next();
+  });
+
+  app.get("/api/config", (c) => c.json(config));
+
+  // The SQL comes from the browser of whoever is signed in. What it may do is set by the reader's account: read the
+  // signals, within limits. The JSON type keeps other sites from posting here with the password a browser remembers.
+  app.post("/api/query", bodyLimit({ maxSize: 100_000 }), async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!c.req.header("content-type")?.startsWith("application/json"))
+      return c.json({ error: "JSON expected" }, 415);
+    const asked: unknown = await c.req.json().catch(() => undefined);
+    if (!isQuery(asked)) return c.json({ error: "invalid query" }, 400);
+    const params = Object.fromEntries(Object.entries(asked.params).map(([name, p]) => [name, p.value]));
+    try {
+      return c.json(await reader.query(asked.sql, params));
+    } catch (e) {
+      if (e instanceof ClickHouseError) return c.json({ error: e.message }, 400);
+      log(`query failed: ${String(e)}`);
+      return c.json({ error: "the database does not answer" }, 502);
+    }
+  });
+
+  // A history kept elsewhere, with its dates. Only for whoever is signed in: a write key cannot choose when a signal
+  // was received. The type keeps other sites from posting here, as above.
+  app.post("/api/import/:project/:env", bodyLimit({ maxSize: 8 * 1024 * 1024 }), async (c) => {
+    if (!c.req.header("content-type")?.startsWith("application/x-ndjson"))
+      return c.json({ error: "application/x-ndjson expected" }, 415);
+    const key = c.req.param();
+    if (!isKey(key)) return c.json({ error: "invalid project or environment" }, 400);
+    const text = await c.req.text();
+    const { rows, refused } = readImport(text, key, now());
+    if (rows.length)
+      try {
+        await writer.insert("signals", rows, importToken(text, key));
+      } catch (e) {
+        log(`import failed: ${String(e)}`);
+        return c.json({ error: "try again" }, 503);
+      }
+    return c.json({ accepted: rows.length, refused });
+  });
+  app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
+
+  if (options.staticDir) {
+    const root = options.staticDir;
+    app.use(serveStatic({ root }));
+    app.get("*", serveStatic({ root, path: "index.html" }));
+  }
+  return app;
+}

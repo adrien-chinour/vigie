@@ -1,0 +1,32 @@
+{
+  "name": "vigie-monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:db": "docker compose up -d --wait clickhouse",
+    "dev": "pnpm --dir instance dev",
+    "build": "pnpm --dir instance build",
+    "build:packages": "vp run --filter \"./packages/*\" build",
+    "key": "node packages/app/src/cli.ts key",
+    "qa": "vp check --deny-warnings && vp test run",
+    "test:integration": "vp test run --mode integration"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "24",
+      "onFail": "download"
+    }
+  }
+}

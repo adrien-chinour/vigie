@@ -1,0 +1,427 @@
+# Vigie : spécification
+
+Version du 2026-12-27. Chaque choix porte un statut :
+
+- **Décidé** : validé par le mainteneur.
+- **Proposé** : retenu par défaut, applicable sauf avis contraire.
+
+## 1. But
+
+Un seul endroit pour répondre à deux questions, sur tous les projets :
+
+- **Qu'est-ce qui ne va pas, et pourquoi ?** Erreurs, logs, lenteurs, reliés à la session et à la version concernées.
+- **Que font les utilisateurs ?** Parcours, rétention, progression, usage des fonctions.
+
+Deux lecteurs : le mainteneur, par des tableaux de bord qu'il façonne librement, et les agents, en ligne de commande.
+
+**Décidé** : base existante, tout le reste fait maison (SDK, collecteur, tableaux de bord, accès des agents).
+
+### Hors périmètre de la v1
+
+Relecture vidéo de session, traces distribuées complètes, alertes configurables, éditeur visuel de tableaux de bord,
+comptes multiples, serveur MCP, compatibilité OpenTelemetry. Les agents tournent sur la machine et ont un terminal : une
+commande leur suffit. OpenTelemetry s'ajoutera au collecteur si un projet hors JavaScript en a besoin.
+
+## 2. Vue d'ensemble
+
+```
+navigateur ──► serveur du projet ──► collecteur Vigie ──► ClickHouse
+  (SDK)         (SDK, relais)          │       ▲
+                                       │       │ lecture seule
+                                       └── tableaux de bord, commande `vigie`
+```
+
+**Proposé** : le navigateur n'appelle jamais Vigie. Il envoie au serveur de son projet, sur la même origine, qui relaie.
+On y gagne :
+
+- ni CORS, ni clé publique : la clé d'écriture reste côté serveur ;
+- aucune exception à ajouter aux politiques de sécurité (CSP), et moins de blocages par les bloqueurs de publicité ;
+- l'adresse IP du visiteur s'arrête au serveur du projet.
+
+### Paquets
+
+Monorepo pnpm, outillé par Vite+.
+
+| Dossier | Rôle | Technique (proposé) |
+|---|---|---|
+| `packages/sdk` | `@adrien-chinour/vigie` : navigateur, Node, relais, protocole partagé avec le collecteur | TypeScript, sans dépendance |
+| `packages/app` | `@adrien-chinour/vigie-app` : collecteur, API de lecture, tableaux de bord, commandes `dev`, `build`, `key` | Node 24, Hono, React, Vite |
+| `instance` | Instance standard, d'où vient l'image Docker | — |
+
+## 3. Modèle de données
+
+**Proposé** : une seule table, `signals`. Tout ce qui arrive est un signal d'une de ces natures :
+
+| `kind` | Sens | `name` | `value` |
+|---|---|---|---|
+| `event` | Une action ou un fait du produit | `building_placed` | — |
+| `log` | Une ligne de journal | `save_retry` | — |
+| `error` | Une exception | `TypeError` | — |
+| `metric` | Une mesure | `fps`, `web_vital_lcp` | la mesure |
+| `span` | Une opération qui dure | `GET /api/save/:id` | la durée en ms |
+
+Une table unique permet de lire une session dans l'ordre, toutes natures mêlées, sans jointure.
+
+### Schéma
+
+```sql
+CREATE TABLE vigie.signals (
+  project     LowCardinality(String),
+  env         LowCardinality(String),
+  release     LowCardinality(String),
+  source      Enum8('browser' = 1, 'server' = 2),
+  kind        Enum8('event' = 1, 'log' = 2, 'error' = 3, 'metric' = 4, 'span' = 5),
+  name        LowCardinality(String),
+  time        DateTime64(3, 'UTC'),
+  received_at DateTime64(3, 'UTC'),
+  seq         UInt16,
+  device      String,
+  session     String,
+  subject     String,
+  trace       String,
+  level       LowCardinality(String),
+  value       Nullable(Float64),
+  message     String,
+  stack       String,
+  fingerprint String,
+  data        JSON(max_dynamic_paths = 256),
+  INDEX session_index session TYPE bloom_filter GRANULARITY 4
+) ENGINE = MergeTree
+PARTITION BY toYYYYMM(received_at)
+ORDER BY (project, kind, name, received_at)
+TTL toDateTime(received_at) + INTERVAL 30 DAY DELETE WHERE kind = 'log',
+    toDateTime(received_at) + INTERVAL 30 DAY DELETE WHERE kind = 'span',
+    toDateTime(received_at) + INTERVAL 90 DAY DELETE WHERE kind = 'metric',
+    toDateTime(received_at) + INTERVAL 180 DAY DELETE WHERE kind = 'error',
+    toDateTime(received_at) + INTERVAL 365 DAY DELETE
+SETTINGS non_replicated_deduplication_window = 1000;
+```
+
+- `time` est l'heure du fait, corrigée par le collecteur (section 5) ; `received_at` celle de l'arrivée. Les périodes se
+  filtrent sur `received_at`, que le client ne peut pas falsifier.
+- `seq` : rang dans le lot, qui départage les signaux d'une même milliseconde.
+- `device` : appareil. `session` : chargement de page. `subject` : identifiant opaque qui relie les appareils d'un même
+  utilisateur, par exemple un compte de sauvegarde en ligne. `trace` : une requête serveur.
+- `data` est plat : nombres, textes, booléens. Dans un `GROUP BY` ou un calcul, un champ se convertit toujours :
+  `data.type::String`, `data.x::Nullable(Float64)`.
+- Une seconde table, `catalog`, gardera la description des événements (section 4, étape 3).
+
+### Durées de conservation
+
+**Proposé** : logs et durées 30 jours, métriques 90 jours, erreurs 180 jours, événements 365 jours.
+
+### Essai du schéma
+
+Fait le 2026-12-27 sur ClickHouse 26.12.9, conteneur limité à 2 Go, un million de lignes **synthétiques** :
+
+| Mesure | Résultat |
+|---|---|
+| Mémoire au repos, base vide | 112 Mio |
+| Mémoire au repos, après chargement et requête | 130 Mio |
+| Pic d'une requête, insertion du million de lignes comprise | 257 Mio |
+| Taille sur disque | 14,7 Mio |
+| Agrégat sur un champ JSON avec appareils distincts, client compris | 0,09 s |
+
+L'essai a aussi vérifié le rejet d'un lot renvoyé, l'expiration par nature, la sauvegarde par `BACKUP` et les limites du
+compte des agents. De vraies données se compriment moins bien et la charge concurrente n'est pas mesurée.
+
+**Proposé** : ClickHouse, version épinglée, conteneur limité à 2 Go, mémoire du serveur plafonnée à 1,5 Go, cache de
+marques à 128 Mio, journaux internes gardés 7 jours. Si le serveur ne peut pas céder 2 Go, le repli est Postgres, avec le
+même modèle ; seules les requêtes et l'expiration changent.
+
+## 4. SDK
+
+### Usage
+
+```ts
+import { createVigie, defineCatalog } from "@adrien-chinour/vigie";
+
+const catalog = defineCatalog({
+  building_placed: {
+    description: "Un bâtiment vient d'être posé",
+    data: { type: "string", level: "number" },
+  },
+});
+
+const vigie = createVigie({
+  project: "shop",
+  release: VERSION,
+  endpoint: "/api/vigie",
+  catalog,
+  enabled: () => settings.stats,
+});
+
+vigie.event("building_placed", { type: "port", level: 2 });
+vigie.error(err, { screen: "city" });
+vigie.log.warn("save_retry", { attempt: 2 });
+vigie.metric("fps", 58);
+```
+
+L'environnement ne se déclare pas : la clé d'écriture le donne.
+
+Côté serveur, `@adrien-chinour/vigie/node` ajoute les durées, les signaux d'une requête et le relais, sans dépendre d'un
+framework :
+
+```ts
+const vigie = createVigie({ release, endpoint: process.env.VIGIE_URL, key: process.env.VIGIE_KEY });
+
+const status = await vigie.relay(body, clientAddress); // POST /api/vigie
+const signals = vigie.request(req.headers);
+await signals.span("GET /api/save/:id", () => loadSave(id));
+await vigie.flush(); // avant l'arrêt, ou en fin d'invocation Lambda
+```
+
+### Comportement
+
+
+- **File et lots** : envoi toutes les 30 s, quand la page est masquée et à sa fermeture. 150 signaux par lot au plus, et
+  moins de 64 Ko à la fermeture, limite du navigateur. Une erreur part au bout d'une seconde.
+- **Hors ligne** : 600 signaux gardés en mémoire au plus, les plus anciens partent d'abord.
+- **Renvoi sans doublon** : un lot reçoit un identifiant à sa constitution. En cas d'échec il est renvoyé tel quel, avec
+  le même identifiant, et la base écarte la copie.
+- **Refus** : si `enabled()` est faux, rien n'est enregistré ni envoyé et la file est vidée.
+- **Sans danger** : aucune méthode ne lève d'exception. Une erreur interne du SDK est ignorée et ne se signale pas
+  elle-même. Sans configuration, toutes les méthodes sont sans effet.
+- **Limite** : 5 occurrences d'une même erreur et 50 erreurs par session.
+- **Poids** : 4 Ko compressés au plus pour la partie navigateur, vérifié par un test.
+
+### Collecte automatique
+
+Chaque élément se désactive par une option :
+
+- `session_start` : écran, tactile, langue, famille de navigateur et de système (jamais le User-Agent complet) ;
+- `session_end` : durée ;
+- `page_view` : gabarit de route, sans identifiant ni paramètres ; le projet fournit la fonction `route` ;
+- erreurs non capturées et promesses rejetées ;
+- Web Vitals : LCP, INP, CLS.
+
+### Catalogue
+
+Le catalogue type les appels et sert de documentation aux agents. La commande `vigie catalog push`, lancée au
+déploiement, l'envoie à la base. Un événement absent du catalogue est accepté, puis signalé dans le tableau de bord :
+perdre une donnée est pire que la recevoir mal décrite.
+
+### Relier navigateur et serveur
+
+Le client HTTP du projet ajoute `vigie.headers()` à chaque appel vers son propre serveur : l'en-tête `x-vigie-session`, ou
+rien si l'utilisateur a refusé les statistiques. Le serveur le reporte sur les signaux de la requête, avec une
+`trace` neuve par requête. Une erreur serveur apparaît ainsi dans la session qui l'a provoquée.
+
+## 5. Collecte
+
+### Protocole
+
+`POST /ingest/v1`, en-tête `Authorization: Bearer <clé du projet>` :
+
+```json
+{
+  "id": "k3v9x2m7q1w8",
+  "sentAt": 1798405200000,
+  "source": "browser",
+  "release": "1.4.0",
+  "device": "a8f3k2m9x1",
+  "session": "q7w2e9r4t1",
+  "signals": [
+    { "t": 1798405190000, "kind": "event", "name": "building_placed", "data": { "type": "port" } }
+  ]
+}
+```
+
+- Le **projet et l'environnement viennent de la clé**, jamais du corps : un projet ne peut pas écrire dans un autre.
+- Un serveur mêle plusieurs visiteurs dans un lot : chacun de ses signaux peut porter sa `session` et sa `trace`.
+- L'heure est corrigée du décalage entre `sentAt` et l'heure du serveur, ce qui compense une horloge fausse, si cet
+  écart dépasse 5 s. Un signal daté de plus de 7 jours est ramené à cette limite.
+- Une enveloppe invalide est refusée (`400`). Un signal invalide est écarté sans refuser les autres.
+- Bornes : 200 signaux et 256 Ko par lot, 24 clés par signal, textes de `data` coupés à 160 caractères, messages à 500,
+  piles à 8 Ko.
+- Réponses : `202` accepté, `400` définitif, `401` clé inconnue, `413` trop grand, `429` et `503` à réessayer. Le SDK jette un lot refusé
+  en `400` ou `413`, garde les autres.
+- L'identifiant du lot, préfixé par le projet, sert de `insert_deduplication_token`. La base se souvient des 1 000
+  dernières insertions, ce qui couvre un renvoi proche, pas un renvoi très tardif.
+
+### Reprise d'un historique
+
+`vigie import <projet> <env> <fichier.jsonl>` envoie à une instance des signaux gardés ailleurs, avec leurs dates : une
+ligne JSON par signal, au format du protocole, plus `received_at` (ms), `release`, `source` et, s'ils existent, `device`,
+`session` et `subject`. La route `POST /api/import/<projet>/<env>` demande le mot de passe des tableaux de bord : une clé
+d'écriture ne permet pas de choisir la date de réception.
+
+- Chaque ligne passe les contrôles du protocole ; une ligne refusée est signalée avec son numéro, les autres entrent.
+- L'import refuse une période qui contient déjà des signaux. Après une coupure, `--resume` renvoie le fichier : les
+  morceaux déjà reçus sont écartés, tant qu'il n'y a pas eu 1 000 insertions entre-temps.
+- Les durées de conservation comptent depuis la date d'origine : une métrique de plus de 90 jours sera effacée.
+
+### Relais
+
+Le relais vérifie la taille, force `source: "browser"`, limite à 120 lots par adresse et par 10 min, puis transmet avec la
+clé. Il n'envoie à Vigie ni adresse IP, ni cookie, ni en-tête du visiteur. Vigie muette pendant 2 s donne `503` : le
+navigateur garde son lot. Sans clé configurée, le relais répond `204` et le lot est jeté.
+
+### Erreurs
+
+- **Regroupement** : `fingerprint` est calculé par le collecteur à partir du type, du message sans ses parties variables
+  (nombres, adresses, empreintes de fichiers) et de la première ligne de pile propre au projet. 
+- **Piles lisibles** : `sourceMaps(dossier)`, plugin Vite du SDK, sort les source maps des fichiers publiés. Le serveur du
+  projet les donne à Vigie quand il démarre (`vigie.sourceMaps(dossier)`, vers `POST /ingest/v1/maps`) avec sa clé
+  d'écriture : le build n'a besoin d'aucun secret. Vigie les range par projet, version et fichier (table `maps`, 180 jours)
+  et traduit la pile à la réception : fichier, ligne, et code des cinq premières lignes propres au projet. Le groupe d'une
+  erreur ne dépend donc plus du build. Le compte de lecture ne voit pas la table : elle contient les sources.
+- Une erreur reçue avant sa source map, ou d'une version plus ancienne que son envoi, garde la pile du build.
+
+## 6. Tableaux de bord
+
+**Décidé** : le modèle de Grafana (panneaux, variables, période commune), écrit en React. Un tableau de bord est du code :
+
+```tsx
+// dashboards/shop/orders.tsx
+export default defineDashboard({
+  title: "Commandes",
+  project: "shop",
+  variables: { country: select("Pays", ["FR", "BE"], "Tous les pays") },
+  render: ({ country }) => {
+    const orders = sql<never>`
+      FROM signals
+      WHERE name = 'order_paid' AND ${filters} ${country ? sql`AND data.country::String = ${country}` : sql``}`;
+    return (
+      <Grid cols={3}>
+        <Stat title="Commandes" query={sql`SELECT count() AS orders ${orders}`} />
+        <TimeSeries title="Par jour" span={2} query={sql`SELECT ${bucket} AS t, count() AS orders ${orders} GROUP BY t`} />
+        <Panel title="Carte" span={3} query={sql<Point>`SELECT data.lat::Float64 AS lat, … ${orders}`}>
+          {(rows) => <OrderMap points={rows} />}
+        </Panel>
+      </Grid>
+    );
+  },
+});
+```
+
+- **Découverte** : tout fichier de `dashboards/` qui exporte un tableau de bord par défaut apparaît dans le menu.
+  `project: "*"` le montre dans chaque projet ; sans `project`, il se place au-dessus des projets.
+- **Remplacement** : un fichier du même nom qu'un tableau de bord d'origine (`home`, `events`, `sessions`, `errors`, `logs`) le remplace,
+  partout ou pour un seul projet (`dashboards/shop/events.tsx`).
+- **Composants** : shadcn/ui, copié dans le dépôt, et Recharts pour les courbes. Une instance s'en sert par
+  `@adrien-chinour/vigie-app/ui`, sans garantie de stabilité.
+- **Panneaux** : `Stat`, `Stats`, `TimeSeries`, `BarList`, `Histogram`, `Table`, `Funnel`, `Heatmap`, `Logs`, et `Panel` qui donne les lignes à
+  n'importe quel composant. Chacun gère l'attente, l'échec, l'agrandissement, la requête lisible et l'export CSV.
+- **Requêtes** : à côté du panneau, avec `sql`. Une valeur insérée part toujours à part, comme paramètre ClickHouse.
+  `filters` applique projet, environnement, version et période ; `bucket` découpe le temps selon la période ; `history`
+  garde le projet et l'environnement sans la période, pour savoir qui est nouveau et qui revient.
+- **Adresse** : période, version et variables sont dans l'URL. Une vue se partage par son lien.
+
+Le navigateur envoie donc du SQL au serveur. C'est acceptable parce qu'il faut être connecté, et que le compte ClickHouse
+utilisé lit seulement `signals`, avec les limites de la section 7. L'API n'accepte que du JSON, ce qui empêche un autre site
+de se servir du mot de passe retenu par le navigateur.
+
+### Produit et instance
+
+Une instance est un petit dépôt qui dépend de Vigie : `vigie.config.ts` (titre, langue, thème), `dashboards/`, `theme.css`,
+`public/`. `vigie dev` montre les changements en direct ; `vigie build` écrit dans `dist/` tout ce qu'il faut pour tourner,
+sans rien à installer (`node dist/server.js`). Le dossier `instance/` de ce dépôt est l'instance standard : aucune page
+propre, réglée par `VIGIE_TITLE` et `VIGIE_LOCALE` (`en` ou `fr`), dont l'image Docker est tirée.
+
+### Pages communes à tous les projets
+
+| Page | Répond à |
+|---|---|
+| Accueil | Quels projets vont bien ou mal en ce moment ? |
+| Audience | Combien de visiteurs, d'où entrent-ils, reviennent-ils ? |
+| Événements | Que font-ils, dans quel ordre, où abandonnent-ils ? |
+| Erreurs | Quoi de neuf, depuis quelle version, combien de personnes touchées ? |
+| Session | Que s'est-il passé, dans l'ordre, toutes natures mêlées ? |
+| Logs | Recherche par texte, niveau et période |
+| Performances | Web Vitals, durées des requêtes, p50 et p95 |
+| Explorateur | SQL libre en lecture seule |
+
+Accueil, Événements, Sessions, le déroulé d'une session, Erreurs et Logs existent. Les autres viennent aux étapes suivantes.
+
+## 7. Accès des agents
+
+La commande `vigie` appelle l'API de lecture. Elle pose les mêmes questions que les pages (`src/questions.ts`) : un chiffre
+est le même partout.
+
+| Commande | Résultat |
+|---|---|
+| `vigie status` | État de chaque projet sur 24 h : volume, erreurs, dernière réception |
+| `vigie errors <projet> [--new] [--grep]` | Groupes d'erreurs, versions, première et dernière fois |
+| `vigie error <empreinte>` | Pile, navigateurs, et ce qui a précédé l'erreur dans sa session |
+| `vigie session <id>` | Chronologie complète |
+| `vigie logs <projet> [--level] [--grep]` | Lignes de journal |
+| `vigie compare <projet> <version> <version>` | Écarts d'erreurs, de durées et d'usage |
+| `vigie catalog <projet>` | Ce que le projet envoie vraiment, et les champs de ses données |
+| `vigie sql "<requête>"` | SQL libre |
+
+Options communes : `--since 7d`, `--env`, `--release`, et `--json` pour l'exploitation.
+
+`vigie token` crée un jeton, dont seule l'empreinte est donnée à Vigie dans `VIGIE_TOKENS` ; il ne permet que de lancer des
+requêtes en lecture. `vigie login <url>` le lit sur l'entrée standard et le garde dans `~/.config/vigie/config.json`, lisible
+par son seul propriétaire ; il n'est envoyé qu'à cette adresse. `VIGIE_URL` et `VIGIE_TOKEN` le remplacent.
+
+Le SQL libre passe par un compte ClickHouse distinct : lecture seule, table `signals` et `catalog` uniquement, 10 s,
+500 Mo et 10 000 lignes par requête. L'essai a vérifié qu'il ne peut ni écrire, ni lire un fichier ou une adresse
+externe, ni relever ses propres limites.
+
+**Injection de consignes** : un visiteur peut glisser un texte dans un message d'erreur pour manipuler un agent. La
+commande encadre les valeurs reçues d'une marque tirée au hasard, les annonce comme données non fiables et retire les
+caractères de contrôle, qui pourraient effacer ou masquer du texte dans un terminal. C'est une atténuation, pas une garantie : un
+agent qui lit Vigie ne doit rien exécuter sur la foi de son contenu.
+
+## 8. Sécurité
+
+- Une clé d'écriture par projet et par environnement (`vigie key <projet> <env>`) ; seule son empreinte est donnée à Vigie,
+  dans `VIGIE_KEYS`. Retirer la ligne révoque la clé.
+- Dix mauvais mots de passe en 10 min bloquent l'adresse jusqu'à la fin de la fenêtre.
+- Tableau de bord et API de lecture derrière une authentification HTTP Basic, jeton séparé pour la commande, limité aux
+  requêtes. Sans identifiants ni jeton configurés, ces routes répondent `404`.
+- ClickHouse n'est joignable que sur le réseau interne de l'hébergement.
+- Tout texte reçu s'affiche comme du texte.
+
+## 9. Vie privée
+
+Constats tirés de la [page de la CNIL sur la mesure d'audience](https://www.cnil.fr/fr/cookies-solutions-pour-les-outils-de-mesure-daudience),
+lue le 2026-12-27. L'exemption de consentement suppose notamment :
+
+- une finalité limitée à la mesure d'audience du site, pour le compte exclusif de l'éditeur ;
+- des statistiques anonymes uniquement ;
+- aucun recoupement avec d'autres traitements, aucun suivi d'un site à l'autre.
+
+La CNIL recommande 13 mois au plus pour le traceur, sans prolongation à chaque visite, 25 mois pour les données, et
+d'informer les utilisateurs.
+
+**Proposé** :
+
+- identifiant d'appareil tiré au hasard, propre à chaque projet, renouvelé au bout de 13 mois ; aucun croisement entre
+  projets, ni dans le SDK, ni dans les tableaux de bord ;
+- jamais d'adresse IP, d'e-mail, de nom ni de User-Agent complet ;
+- un réglage pour couper les statistiques et une page d'information dans chaque projet ;
+- option `persist: false` : aucun identifiant gardé d'une visite à l'autre.
+
+**Attention** : lire une session pas à pas ou relier des appareils par `subject` va plus loin que des statistiques
+anonymes. Rien ne permet d'affirmer que cet usage est exempté. À chaque instance de décider.
+
+## 10. Exploitation
+
+- **Hébergement** : un conteneur pour Vigie, un pour ClickHouse avec un volume persistant (2 Go de mémoire).
+- **Sauvegarde** : `BACKUP` quotidien, 14 copies, essai de restauration avant la fin de l'étape 2. Les copies restent sur
+  le même serveur : elles protègent d'une erreur, pas d'une perte du serveur.
+- **Santé** : `GET /api/health` vérifie le processus, `GET /api/health/ready` la base.
+- **Angle mort** : Vigie partage le serveur de presque tous les projets et tombe avec eux. Une sonde extérieure doit
+  surveiller les sites et Vigie. Un Worker Cloudflare planifié est la piste proposée, à l'étape 3.
+- **Panne de Vigie** : les projets continuent. Les navigateurs gardent leurs signaux dans la limite de la file ; le reste
+  est perdu, ce qui est accepté.
+
+## 11. Contrats
+
+Quatre surfaces sont publiques. Une rupture de l'une d'elles change la version majeure ; tout le reste change librement.
+
+1. Le protocole du collecteur, versionné aussi dans son URL (`/ingest/v1`).
+2. Les colonnes de `signals`, dont dépendent les requêtes des instances.
+3. Les exports de `@adrien-chinour/vigie-app` (`src/client/index.ts`).
+4. Le format de `vigie.config.ts` et les variables d'environnement.
+
+Une instance qui doit modifier le cœur révèle un point d'extension manquant : on ajoute ce point, on ne copie pas le code.
+
+## 12. Suite
+
+- Sauvegarde et restauration documentées.
+- Catalogue décrit des événements, pages Audience, Performances et Explorateur.
+- Publication des paquets sur npm et de l'image standard.
