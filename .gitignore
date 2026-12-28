@@ -6,3 +6,4 @@ coverage
 .env
 /data/
 .vigie
+packages/server/types

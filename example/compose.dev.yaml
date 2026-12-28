@@ -1,0 +1,6 @@
+# Dashboards refreshed as you write them: docker compose -f compose.yaml -f compose.dev.yaml up
+services:
+  vigie:
+    command: dev
+    volumes: [".:/instance"]
+    mem_limit: 2g

@@ -1,0 +1,32 @@
+# Publier
+
+Une étiquette `vX.Y.Z` publie les trois produits, à la même version. C'est le mainteneur qui la pose.
+
+## Une seule fois
+
+1. **npm** : la première version se publie à la main, car npm ne relie un dépôt qu'à un paquet qui existe.
+
+   ```sh
+   npm login
+   cd packages/sdk && pnpm publish --access public
+   ```
+
+2. **npm** : dans les réglages du paquet `vigie`, ajouter un « Trusted Publisher » GitHub Actions, dépôt
+   `adrien-chinour/vigie`, workflow `release.yml`. Aucun jeton n'est gardé dans le dépôt.
+3. **GitHub** : après la première image, rendre public le paquet `vigie` du registre (Package settings, Change visibility).
+
+## À chaque version
+
+1. Porter la version dans les trois `package.json` de `packages/`, par une PR.
+2. Poser l'étiquette sur `main` : `git tag v0.3.1 && git push origin v0.3.1`.
+
+Le workflow refuse une étiquette qui ne correspond pas aux trois versions, refait les contrôles, puis publie l'image
+(amd64 et arm64), les cinq binaires avec leurs empreintes, et le SDK. Une version déjà sur npm est sautée.
+
+## À la main
+
+```sh
+pnpm image                                     # l'image, pour cette machine
+pnpm binary                                    # le binaire, pour cette machine (`pnpm binary all` : les cinq)
+cd packages/sdk && pnpm pack                   # ce qui partirait sur npm
+```

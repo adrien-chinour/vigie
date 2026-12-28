@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/sdk", "instance", "vite.config.ts"]
+  "include": ["packages/sdk", "vite.config.ts"]
 }

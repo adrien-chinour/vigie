@@ -1,8 +1,23 @@
 {
-  "name": "@adrien-chinour/vigie",
-  "version": "0.2.0",
-  "description": "Events, logs, errors, metrics and timings of an application, sent to Vigie.",
+  "name": "vigie",
+  "version": "0.3.0",
+  "description": "Events, logs, errors, metrics and timings of a JavaScript application, sent to your own Vigie.",
+  "keywords": [
+    "analytics",
+    "error-tracking",
+    "logs",
+    "observability",
+    "self-hosted",
+    "web-vitals"
+  ],
+  "homepage": "https://adrien-chinour.github.io/vigie/",
+  "bugs": "https://github.com/adrien-chinour/vigie/issues",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adrien-chinour/vigie.git",
+    "directory": "packages/sdk"
+  },
   "files": [
     "dist"
   ],
