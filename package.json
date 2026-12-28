@@ -12,10 +12,14 @@
     "guide": "node scripts/guide/build.ts",
     "types": "cd example && node ../packages/server/src/main.ts types",
     "qa": "pnpm run types && vp check --deny-warnings && vp test run",
-    "test:integration": "vp test run --mode integration"
+    "test:integration": "vp test run --mode integration",
+    "test:coverage": "vp test run --mode coverage",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
     "marked": "^18.4.4",
     "vite": "catalog:",
     "vite-plus": "catalog:",
