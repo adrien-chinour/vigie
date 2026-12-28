@@ -400,6 +400,23 @@ header nav {
   color: var(--dim);
 }
 
+/* The real screen */
+.shot {
+  padding-top: 72px;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 22px;
+  box-shadow: 0 0 0 1px var(--line), 0 40px 80px -34px var(--lift);
+}
+@media (max-width: 760px) {
+  .shot img {
+    border-radius: 10px;
+  }
+}
+
 /* Two arguments */
 .pair {
   padding-top: 96px;
