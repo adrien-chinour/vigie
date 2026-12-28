@@ -4,8 +4,19 @@ import { parseArgs } from "node:util";
 import { LEVELS } from "@adrien-chinour/vigie/protocol";
 import type { Compiled, Scope, Sql } from "@vigie/server/sql";
 import { compile, filters, sql } from "@vigie/server/sql";
-import { browsersOf, errorGroups, logLines, occurrences, signalColumns } from "@vigie/server/questions";
-import type { ErrorGroup, Occurrence, SignalRow } from "@vigie/server/questions";
+import {
+  browsersOf,
+  errorGroups,
+  FEW,
+  logLines,
+  occurrences,
+  operations,
+  signalColumns,
+  verdictOf,
+  VITALS,
+  webVitals,
+} from "@vigie/server/questions";
+import type { ErrorGroup, Occurrence, Operation, SignalRow, VitalRow } from "@vigie/server/questions";
 
 export const READ_USAGE = `Reading, from anywhere (--json for programs, --since 90m|24h|7d, --env prod, --release 1.4.0):
   vigie status                              every project: volume, errors, last signal (24h)
@@ -14,6 +25,7 @@ export const READ_USAGE = `Reading, from anywhere (--json for programs, --since 
   vigie session <id>                        all that happened in a session, in order
   vigie logs <project> [--level warn] [--grep x] [--limit 100]
                                             log lines, latest first (24h)
+  vigie perf <project>                      Web Vitals (p75), then what the server spends its time on (7d)
   vigie compare <project> <old> <new>       two releases: errors, durations, use (90d)
   vigie catalog <project>                   what the project sends, and the fields of its data (30d)
   vigie sql "<query>"                       read-only ClickHouse SQL on the table "signals":
@@ -309,6 +321,40 @@ const COMMANDS = {
         (s) => `${signalLine(s, when(s.t))}${s.session ? `  session=${inline(s.session)}` : ""}`,
       );
       return { data: rows, text: text.join("\n") || "nothing" };
+    },
+  },
+  perf: {
+    takes: ["project"],
+    async run([project = ""], ask, o) {
+      const scope = scopeOf(project, o, 7 * DAY);
+      const [rows, spans] = await Promise.all([
+        ask<VitalRow>(compile(webVitals(), scope)),
+        ask<Operation>(compile(operations, scope)),
+      ]);
+      const vitals = rows.map((v) => ({ ...v, verdict: verdictOf(v) }));
+      const said = { good: "good", improve: "needs improvement", poor: "poor", few: "few measures" };
+      return {
+        data: { vitals, operations: spans },
+        text: [
+          vitals.length
+            ? table(
+                vitals.map((v) => ({
+                  vital: VITALS[v.name].label,
+                  // To the thousandth: a layout shift is judged on hundredths.
+                  p75: `${Math.round(v.p75 * 1000) / 1000}${v.name === "web_vital_cls" ? "" : " ms"}`,
+                  measures: v.count,
+                  verdict: said[v.verdict],
+                })),
+              )
+            : "no Web Vitals: a page using the browser SDK sends them when it is hidden or closed",
+          "",
+          spans.length
+            ? `server operations, most time in total first (ms)\n${table(
+                spans.map((s) => ({ ...s, note: s.count < FEW ? "few measures" : "" })),
+              )}`
+            : "no duration: time what matters on the server with vigie.span(name, run)",
+        ].join("\n"),
+      };
     },
   },
   compare: {

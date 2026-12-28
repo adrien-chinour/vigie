@@ -346,7 +346,12 @@ Le serveur ne compile jamais à son démarrage : des pages non compilées sont u
 | Performances | Web Vitals, durées des requêtes, p50 et p95 |
 | Explorateur | SQL libre en lecture seule |
 
-Accueil, Événements, Sessions, le déroulé d'une session, Erreurs et Logs existent. Les autres viennent aux étapes suivantes.
+Performances juge LCP, INP et CLS au 75e centile, avec les seuils de Google (2 500 et 4 000 ms, 200 et 500 ms, 0,1 et 0,25 ; égal au
+seuil, dans la meilleure catégorie). Sous 20 mesures, un centile porte la mention « peu de mesures » et n'est pas jugé. Les
+opérations du serveur sont triées par temps total. Le tableau par version ne suit pas la version choisie : il sert à les
+comparer. Les autres mesures n'ont pas de verdict : Vigie ne sait pas si une valeur haute est bonne.
+
+Accueil, Événements, Sessions, le déroulé d'une session, Erreurs, Performances et Logs existent. Les autres viennent aux étapes suivantes.
 
 ## 7. Accès des agents
 
@@ -360,6 +365,7 @@ est le même partout.
 | `vigie error <empreinte>` | Pile, navigateurs, et ce qui a précédé l'erreur dans sa session |
 | `vigie session <id>` | Chronologie complète |
 | `vigie logs <projet> [--level] [--grep]` | Lignes de journal |
+| `vigie perf <projet>` | Web Vitals et leur verdict, puis opérations du serveur les plus coûteuses |
 | `vigie compare <projet> <version> <version>` | Écarts d'erreurs, de durées et d'usage |
 | `vigie catalog <projet>` | Ce que le projet envoie vraiment, et les champs de ses données |
 | `vigie sql "<requête>"` | SQL libre |

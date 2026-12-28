@@ -14,6 +14,13 @@ it("writes durations and ages", () => {
   expect(createFormat("en").ago(0, 30_000)).toBe("just now");
 });
 
+it("keeps what matters of a time that is measured", () => {
+  const write = (locale: "en" | "fr") =>
+    [0, 0.44, 9.96, 12.4, 999.6, 2500, 4004, 61_000].map(createFormat(locale).timing);
+  expect(write("en")).toEqual(["0 ms", "0.4 ms", "10 ms", "12 ms", "1 s", "2.5 s", "4 s", "1 min 1 s"]);
+  expect(write("fr")[5]).toBe("2,5 s");
+});
+
 it("lists every slice of the period", () => {
   expect(slices(30_000, 150_000, 60)).toEqual([0, 60_000, 120_000]);
 });

@@ -9,10 +9,12 @@ import errors from "../client/dashboards/errors.tsx";
 import events from "../client/dashboards/events.tsx";
 import home from "../client/dashboards/home.tsx";
 import logs from "../client/dashboards/logs.tsx";
+import performance from "../client/dashboards/performance.tsx";
 import sessions from "../client/dashboards/sessions.tsx";
 import { Registry } from "../client/registry.ts";
-import type { Compiled, Param, Sql } from "../client/sql.ts";
+import type { Compiled, Param, Scope, Sql } from "../client/sql.ts";
 import { compile, filters, history, period, sql } from "../client/sql.ts";
+import { operations, otherMeasures, releaseTimes, slowest, webVitals } from "../questions.ts";
 import type { Ask } from "../../../cli/src/read.ts";
 import { read as vigieRead } from "../../../cli/src/read.ts";
 import { createApp } from "./app.ts";
@@ -41,7 +43,11 @@ beforeAll(async () => {
   app = createApp({
     writer,
     reader,
-    keys: new Map([[hashKey("secret"), { project: "demo", env: "prod" }]]),
+    keys: new Map([
+      [hashKey("secret"), { project: "demo", env: "prod" }],
+      [hashKey("perf"), { project: "perf", env: "prod" }],
+      [hashKey("perf-dev"), { project: "perf", env: "dev" }],
+    ]),
     config: { title: "Vigie", locale: "en" },
     admin: { user: "a", password: "b" },
   });
@@ -51,10 +57,10 @@ afterAll(async () => {
   await root.run("DROP DATABASE IF EXISTS vigie_test SYNC");
 });
 
-const send = (batch: Partial<Batch>) =>
+const send = (batch: Partial<Batch>, key = "secret") =>
   app.request("/ingest/v1", {
     method: "POST",
-    headers: { Authorization: "Bearer secret" },
+    headers: { Authorization: `Bearer ${key}` },
     body: JSON.stringify({ sentAt: Date.now(), source: "browser", release: "1.0.0", signals: [], ...batch }),
   });
 async function run<Row>(query: Compiled): Promise<Row[]> {
@@ -67,7 +73,7 @@ async function run<Row>(query: Compiled): Promise<Row[]> {
   expect(res.status, `${text}\n${query.sql}`).toBe(200);
   return JSON.parse(text) as Row[];
 }
-const read = <Row>(query: Sql<Row>): Promise<Row[]> =>
+const read = <Row>(query: Sql<Row>, over: Partial<Scope> = {}): Promise<Row[]> =>
   run(
     compile(query, {
       project: "demo",
@@ -76,6 +82,7 @@ const read = <Row>(query: Sql<Row>): Promise<Row[]> =>
       since: Date.now() - 3_600_000,
       until: Date.now() + 60_000,
       step: 3600,
+      ...over,
     }),
   );
 
@@ -87,7 +94,7 @@ function queriesOf(address: string): Compiled[] {
   renderToStaticMarkup(
     createElement(App, {
       config: { title: "Vigie", locale: "en" },
-      registry: new Registry({ home, events, sessions, errors, logs }),
+      registry: new Registry({ home, events, sessions, errors, performance, logs }),
     }),
   );
   return asked;
@@ -162,6 +169,8 @@ it.each([
   ["/p/demo/session/session-1", 3],
   ["/p/demo/errors?var-search=boom&var-new=", 5],
   ["/p/demo/errors?var-error=0123456789abcdef&release=1.0.0", 9],
+  ["/p/demo/performance", 7],
+  ["/p/demo/performance?var-operation=GET%20%2Fapi&release=1.0.0", 9],
   ["/p/demo/logs?var-search=it%27s&var-level=warn", 2],
 ])("runs every query of %s, within the limits of the reader", async (address, least) => {
   const queries = queriesOf(address);
@@ -266,6 +275,95 @@ it("answers the questions of an agent, from an error to what led to it", async (
     ["session", "session-1"],
   ])
     expect(await vigieRead(args, ask)).not.toMatch(/undefined|NaN|\[object/);
+});
+
+it("gives the times of a project as computed by hand", async () => {
+  const at = Date.now();
+  const metric = (name: string, value: number) => ({ t: at, kind: "metric" as const, name, value });
+  const span = (name: string, value: number, session = "") => ({
+    t: at,
+    kind: "span" as const,
+    name,
+    value,
+    ...(session ? { session } : {}),
+  });
+  const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  // 1.0.0: LCP from 100 to 4100 ms, so 3100 at the 75th percentile.
+  await send(
+    {
+      id: "perf-old",
+      release: "1.0.0",
+      signals: [
+        ...upTo(41).map((i) => metric("web_vital_lcp", i * 100)),
+        ...upTo(21).map((i) => metric("fps", i * 10)),
+        ...upTo(101).map((i) => span("GET /slow", i * 10)),
+      ],
+    },
+    "perf",
+  );
+  await new Promise((done) => setTimeout(done, 20));
+  // 1.1.0: a page that moves, and an operation more frequent than costly.
+  await send(
+    {
+      id: "perf-new",
+      release: "1.1.0",
+      signals: [
+        ...upTo(5).map((i) => metric("web_vital_cls", i / 10)),
+        ...upTo(150).map(() => span("GET /often", 2)),
+        span("GET /slow", 5000, "session-slow"),
+      ],
+    },
+    "perf",
+  );
+  await send({ id: "perf-dev", signals: [metric("web_vital_lcp", 99_999)] }, "perf-dev");
+  const perf = { project: "perf" };
+
+  expect(await read(webVitals(), perf)).toEqual([
+    { p75: 3100, count: 41, name: "web_vital_lcp" },
+    { p75: 0.4, count: 5, name: "web_vital_cls" },
+  ]);
+  expect(await read(webVitals(["web_vital_inp"]), perf)).toEqual([]);
+  expect(await read(webVitals(), { ...perf, release: "1.1.0" })).toEqual([
+    { p75: 0.4, count: 5, name: "web_vital_cls" },
+  ]);
+
+  // 101 × 510 ms and one of 5 s weigh more than 150 × 2 ms, although less frequent.
+  expect(await read(operations, { ...perf, release: "1.0.0" })).toEqual([
+    { name: "GET /slow", count: 101, p50: 510, p95: 960, max: 1010 },
+  ]);
+  expect((await read(operations, perf)).map((o) => [o.name, o.count, o.max])).toEqual([
+    ["GET /slow", 102, 5000],
+    ["GET /often", 150, 2],
+  ]);
+  const latest = await read(slowest("GET /slow"), perf);
+  expect(latest).toHaveLength(20);
+  expect(latest[0]).toMatchObject({ value: 5000, session: "session-slow", release: "1.1.0" });
+  expect(latest[1]).toMatchObject({ value: 1010, session: "" });
+
+  expect(await read(otherMeasures, perf)).toEqual([{ name: "fps", count: 21, p50: 110, p5: 20, p95: 200 }]);
+
+  // Whatever the release chosen: the table is there to compare them.
+  const releases = await read(releaseTimes, { ...perf, release: "1.0.0" });
+  expect(releases).toMatchObject([
+    { release: "1.1.0", lcp: null, lcps: 0, inp: null, cls: 0.4, clss: 5, spans: 151 },
+    { release: "1.0.0", lcp: 3100, lcps: 41, cls: null, server: 960, spans: 101 },
+  ]);
+
+  for (const query of [webVitals(), operations, otherMeasures, releaseTimes])
+    expect(await read<unknown>(query, { project: "nothing" })).toEqual([]);
+
+  const ask: Ask = <Row>(query: Compiled) => run<Row>(query);
+  const { data } = JSON.parse(await vigieRead(["perf", "perf", "--json"], ask, Date.now() + 1000));
+  expect(data.vitals).toEqual([
+    { p75: 3100, count: 41, name: "web_vital_lcp", verdict: "improve" },
+    { p75: 0.4, count: 5, name: "web_vital_cls", verdict: "few" },
+  ]);
+  expect(data.operations).toEqual(await read(operations, perf));
+  const said = await vigieRead(["perf", "perf"], ask, Date.now() + 1000);
+  expect(said).toMatch(/LCP +3100 ms +41 +needs improvement/);
+  expect(said).toMatch(/CLS +0\.4 +5 +few measures/);
+  expect(said.indexOf("GET /slow")).toBeLessThan(said.indexOf("GET /often"));
+  expect(await vigieRead(["perf", "nothing"], ask)).toMatch(/no Web Vitals[^]*no duration/);
 });
 
 it("reads the stacks of a build with the map its server sent", async () => {

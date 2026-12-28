@@ -26,7 +26,7 @@ docker compose up -d      # http://localhost:3100
 docker compose run --rm --no-deps vigie key shop prod   # VIGIE_KEY va au projet, l'autre ligne dans .env
 ```
 
-Les pages d'origine (événements, sessions, erreurs, logs) répondent dès le premier signal. `VIGIE_TITLE` et `VIGIE_LOCALE`
+Les pages d'origine (événements, sessions, erreurs, performances, logs) répondent dès le premier signal. `VIGIE_TITLE` et `VIGIE_LOCALE`
 (`en`, `fr`) règlent l'image sans rien écrire.
 
 ### Vos tableaux de bord
@@ -95,6 +95,7 @@ docker compose run --rm --no-deps vigie token   # le jeton va à la commande, l'
 vigie login https://vigie.example               # colle le jeton ; gardé dans ~/.config/vigie/
 vigie status
 vigie errors shop --new                         # puis vigie error <empreinte>, vigie session <id>
+vigie perf shop                                 # Web Vitals, puis ce qui prend du temps sur le serveur
 vigie help
 ```
 

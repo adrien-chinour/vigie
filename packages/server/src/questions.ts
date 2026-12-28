@@ -91,3 +91,97 @@ export const logs = (level: string, search: string): Sql<never> => {
 };
 export const logLines = (level: string, search: string, limit: number): Sql<SignalRow> => sql`
   SELECT ${signalColumns} ${logs(level, search)} ORDER BY received_at DESC, seq DESC LIMIT ${limit}`;
+
+export type Vital = "web_vital_lcp" | "web_vital_inp" | "web_vital_cls";
+/** At the 75th percentile, good up to the first number, poor past the second. LCP and INP in ms. */
+export const VITALS: Record<Vital, { label: string; good: number; poor: number }> = {
+  web_vital_lcp: { label: "LCP", good: 2500, poor: 4000 },
+  web_vital_inp: { label: "INP", good: 200, poor: 500 },
+  web_vital_cls: { label: "CLS", good: 0.1, poor: 0.25 },
+};
+export const VITAL_NAMES = Object.keys(VITALS) as Vital[];
+/** Under this many measures a percentile says little: it is shown, never judged. */
+export const FEW = 20;
+/** Days a duration is kept, see the migrations: measures live longer. */
+export const SPAN_DAYS = 30;
+
+export interface VitalRow {
+  p75: number;
+  count: number;
+  name: Vital;
+}
+export type Verdict = "good" | "improve" | "poor" | "few";
+export function verdictOf({ name, p75, count }: VitalRow): Verdict {
+  const { good, poor } = VITALS[name];
+  if (count < FEW) return "few";
+  if (p75 <= good) return "good";
+  return p75 <= poor ? "improve" : "poor";
+}
+
+/** Web Vitals that were measured, in the order of `VITALS`. */
+export const webVitals = (names: readonly Vital[] = VITAL_NAMES): Sql<VitalRow> => sql`
+  SELECT quantile(0.75)(value) AS p75, count() AS count, name
+  FROM signals WHERE kind = 'metric' AND name IN ${names} AND ${filters}
+  GROUP BY name ORDER BY indexOf(${VITAL_NAMES}, name)`;
+
+export interface Operation {
+  name: string;
+  count: number;
+  p50: number;
+  p95: number;
+  max: number;
+}
+/** What the servers spend their time on, the most in total first. Durations in ms. */
+export const operations: Sql<Operation> = sql`
+  SELECT name, count() AS count, quantile(0.5)(value) AS p50, quantile(0.95)(value) AS p95, max(value) AS max
+  FROM signals WHERE kind = 'span' AND ${filters}
+  GROUP BY name ORDER BY sum(value) DESC, name LIMIT 50`;
+
+export interface Execution {
+  t: number;
+  value: number;
+  release: string;
+  session: string;
+}
+export const slowest = (operation: string): Sql<Execution> => sql`
+  SELECT toUnixTimestamp64Milli(time) AS t, value, release, session
+  FROM signals WHERE kind = 'span' AND name = ${operation} AND ${filters}
+  ORDER BY value DESC, received_at DESC, seq DESC LIMIT 20`;
+
+export interface Measure {
+  name: string;
+  count: number;
+  p50: number;
+  p5: number;
+  p95: number;
+}
+/** What the project measures itself: nobody here knows whether high is good. */
+export const otherMeasures: Sql<Measure> = sql`
+  SELECT name, count() AS count, quantile(0.5)(value) AS p50, quantile(0.05)(value) AS p5, quantile(0.95)(value) AS p95
+  FROM signals WHERE kind = 'metric' AND name NOT IN ${VITAL_NAMES} AND ${filters}
+  GROUP BY name ORDER BY count DESC, name LIMIT 100`;
+
+/** A percentile is null when the release sent no such measure. */
+export interface ReleaseTimes {
+  release: string;
+  latest: number;
+  lcp: number | null;
+  lcps: number;
+  inp: number | null;
+  inps: number;
+  cls: number | null;
+  clss: number;
+  server: number | null;
+  spans: number;
+}
+const vitalOf = (name: Vital): Sql<never> => sql<never>`kind = 'metric' AND name = ${name}`;
+/** Releases that sent measures, latest first, whichever is chosen in the header. */
+export const releaseTimes: Sql<ReleaseTimes> = sql`
+  SELECT release, toUnixTimestamp64Milli(max(received_at)) AS latest,
+    quantileIf(0.75)(value, ${vitalOf("web_vital_lcp")}) AS lcp, countIf(${vitalOf("web_vital_lcp")}) AS lcps,
+    quantileIf(0.75)(value, ${vitalOf("web_vital_inp")}) AS inp, countIf(${vitalOf("web_vital_inp")}) AS inps,
+    quantileIf(0.75)(value, ${vitalOf("web_vital_cls")}) AS cls, countIf(${vitalOf("web_vital_cls")}) AS clss,
+    quantileIf(0.95)(value, kind = 'span') AS server, countIf(kind = 'span') AS spans
+  FROM signals
+  WHERE (kind = 'span' OR (kind = 'metric' AND name IN ${VITAL_NAMES})) AND ${history} AND ${period}
+  GROUP BY release ORDER BY latest DESC, release DESC LIMIT 10`;
