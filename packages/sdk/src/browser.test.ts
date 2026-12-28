@@ -78,6 +78,27 @@ it("collects the session and uncaught errors without any call", async () => {
   ]);
 });
 
+it.each([
+  ["https://user:pass@news.example:8443/article/42?utm_source=mail&email=a@b.c#top", "news.example"],
+  ["android-app://com.example.reader/", "com.example.reader"],
+  ["https://shop.example/basket?token=1", undefined],
+  ["", undefined],
+  ["not an address", undefined],
+  ["about:blank", undefined],
+  ["http://192.168.1.20/admin", undefined],
+  ["http://[2001:db8::1]/", undefined],
+])("says of the page before, %s, nothing but its host", async (referrer, host) => {
+  vi.stubGlobal("location", { href: "https://shop.example/", hostname: "shop.example" });
+  vi.stubGlobal("document", Object.assign(doc, { referrer }));
+  createVigie(options);
+  await vi.advanceTimersByTimeAsync(31_000);
+  const [start] = batches()[0]!.signals;
+  expect(start?.name).toBe("session_start");
+  if (host) expect(start?.data?.referrer).toBe(host);
+  else expect(start?.data).not.toHaveProperty("referrer");
+  expect(JSON.stringify(batches())).not.toMatch(/article|utm_|a@b|pass|token|8443|192\.168|2001/);
+});
+
 it("sends with keepalive when the page closes", async () => {
   createVigie(options);
   page.dispatchEvent(new Event("pagehide"));

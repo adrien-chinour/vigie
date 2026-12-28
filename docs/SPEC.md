@@ -193,7 +193,8 @@ await vigie.flush(); // avant l'arrêt, ou en fin d'invocation Lambda
 
 Chaque élément se désactive par une option :
 
-- `session_start` : écran, tactile, langue, famille de navigateur et de système (jamais le User-Agent complet) ;
+- `session_start` : écran, tactile, langue, famille de navigateur et de système (jamais le User-Agent complet), et `referrer`, le seul
+  nom d'hôte du site d'origine, absent quand c'est le site lui-même, une adresse IP ou rien ;
 - `session_end` : durée ;
 - `page_view` : gabarit de route, sans identifiant ni paramètres ; le projet fournit la fonction `route` ;
 - erreurs non capturées et promesses rejetées ;
@@ -358,12 +359,16 @@ Le serveur ne compile jamais à son démarrage : des pages non compilées sont u
 | Performances | Web Vitals, durées des requêtes, p50 et p95 |
 | Explorateur | SQL libre en lecture seule |
 
+Audience compte un visiteur par `device` et une visite par `session`. Une visite sans `device` compte dans les visites, pas dans les
+visiteurs ni les retours. La durée d'une visite est la plus grande de ses `session_end` ; sans `session_end`, elle n'entre pas dans la
+médiane. Un retour est un visiteur vu deux jours différents, en UTC. Une visite sans `referrer` compte en « Accès direct ».
+
 Performances juge LCP, INP et CLS au 75e centile, avec les seuils de Google (2 500 et 4 000 ms, 200 et 500 ms, 0,1 et 0,25 ; égal au
 seuil, dans la meilleure catégorie). Sous 20 mesures, un centile porte la mention « peu de mesures » et n'est pas jugé. Les
 opérations du serveur sont triées par temps total. Le tableau par version ne suit pas la version choisie : il sert à les
 comparer. Les autres mesures n'ont pas de verdict : Vigie ne sait pas si une valeur haute est bonne.
 
-Accueil, Événements, Sessions, le déroulé d'une session, Erreurs, Performances et Logs existent. Les autres viennent aux étapes suivantes.
+Accueil, Audience, Événements, Sessions, le déroulé d'une session, Erreurs, Performances et Logs existent. Les autres viennent aux étapes suivantes.
 
 ## 7. Accès des agents
 

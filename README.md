@@ -26,7 +26,7 @@ docker compose up -d      # http://localhost:3100
 docker compose run --rm --no-deps vigie key shop prod   # VIGIE_KEY va au projet, l'autre ligne dans .env
 ```
 
-Les pages d'origine (événements, sessions, erreurs, performances, logs) répondent dès le premier signal. `VIGIE_TITLE` et `VIGIE_LOCALE`
+Les pages d'origine (audience, événements, sessions, erreurs, performances, logs) répondent dès le premier signal. `VIGIE_TITLE` et `VIGIE_LOCALE`
 (`en`, `fr`) règlent l'image sans rien écrire.
 
 ### Vos tableaux de bord
