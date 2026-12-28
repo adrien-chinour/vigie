@@ -1,5 +1,5 @@
 # Page de présentation de Vigie
 
 En ligne sur <https://adrien-chinour.github.io/vigie/>. HTML, CSS et JavaScript écrits à la main, sans build : ce qui arrive sur
-cette branche est publié. La carte marine est dessinée par `node chart.ts`, qui la réécrit dans `index.html`. Le journal de la
-visite reste dans le navigateur : rien n'est envoyé.
+cette branche est publié. `code.js` relie les deux fichiers montrés à leur écran, `interface.js` dessine l'interface simulée.
+Toutes les données sont inventées, rien n'est envoyé et aucune ressource ne vient d'ailleurs.
