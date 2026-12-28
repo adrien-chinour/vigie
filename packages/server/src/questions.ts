@@ -2,7 +2,7 @@
 import type { Kind, Level, Source } from "@adrien-chinour/vigie/protocol";
 import { LEVELS } from "@adrien-chinour/vigie/protocol";
 import type { Sql } from "./client/sql.ts";
-import { filters, history, period, sql } from "./client/sql.ts";
+import { bucket, filters, history, period, sql } from "./client/sql.ts";
 
 export interface SignalRow {
   t: number;
@@ -185,3 +185,70 @@ export const releaseTimes: Sql<ReleaseTimes> = sql`
   FROM signals
   WHERE (kind = 'span' OR (kind = 'metric' AND name IN ${VITAL_NAMES})) AND ${history} AND ${period}
   GROUP BY release ORDER BY latest DESC, release DESC LIMIT 10`;
+
+export const visitors: Sql<{ visitors: number }> = sql`
+  SELECT uniqExactIf(device, device != '') AS visitors FROM signals WHERE ${filters}`;
+
+/** A server knows the visit, not the device: a visit is gathered before it is said to have none. */
+export const visits: Sql<{ visits: number; anonymous: number }> = sql`
+  SELECT count() AS visits, countIf(known = '') AS anonymous
+  FROM (SELECT session, max(device) AS known FROM signals WHERE session != '' AND ${filters} GROUP BY session)`;
+
+const views = sql<never>`FROM signals WHERE kind = 'event' AND name = 'page_view' AND ${filters}`;
+export const pageViews: Sql<{ views: number }> = sql`SELECT count() AS views ${views}`;
+
+/**
+ * Median, in ms, of the visits whose end is known. A page hidden then shown again ends several times: the last counts.
+ * Anybody may write something else than a number there.
+ */
+export const visitDuration: Sql<{ median: number | null }> = sql`
+  SELECT quantile(0.5)(secs) * 1000 AS median
+  FROM (
+    SELECT session, max(toFloat64OrNull(data.secs::String)) AS secs
+    FROM signals WHERE kind = 'event' AND name = 'session_end' AND session != '' AND ${filters}
+    GROUP BY session)
+  WHERE secs >= 0`;
+
+/** Part of the visitors who came on two days or more, in UTC like the slices of the period. */
+export const returning: Sql<{ share: number | null }> = sql`
+  SELECT countIf(days > 1) / count() AS share
+  FROM (SELECT device, uniqExact(toDate(time)) AS days FROM signals WHERE device != '' AND ${filters} GROUP BY device)`;
+
+export const audienceOverTime: Sql<{ t: number; visitors: number; visits: number }> = sql`
+  SELECT ${bucket} AS t, uniqExactIf(device, device != '') AS visitors, uniqExactIf(session, session != '') AS visits
+  FROM signals WHERE ${filters} GROUP BY t ORDER BY t`;
+
+export interface PageVisits {
+  path: string;
+  visits: number;
+}
+export const topPages: Sql<PageVisits> = sql`
+  SELECT data.path::String AS path, uniqExact(session) AS visits
+  ${views} AND session != '' AND path != ''
+  GROUP BY path ORDER BY visits DESC, path LIMIT 20`;
+const edgePages = (pick: Sql<never>): Sql<PageVisits> => sql`
+  SELECT edge AS path, count() AS visits
+  FROM (
+    SELECT session, ${pick}(data.path::String, (time, received_at, seq)) AS edge
+    ${views} AND session != '' AND data.path::String != '' GROUP BY session)
+  GROUP BY path ORDER BY visits DESC, path LIMIT 20`;
+/** First page of each visit. */
+export const entryPages: Sql<PageVisits> = edgePages(sql<never>`argMin`);
+/** Last page of each visit. */
+export const exitPages: Sql<PageVisits> = edgePages(sql<never>`argMax`);
+
+const TRAITS = {
+  referrer: sql<never>`data.referrer::String`,
+  browser: sql<never>`data.browser::String`,
+  os: sql<never>`data.os::String`,
+  lang: sql<never>`data.lang::String`,
+  // Anybody may write something else than a boolean there.
+  touch: sql<never>`if(data.touch::String IN ('true', 'false'), data.touch::String, '')`,
+};
+/** Visits by what `session_start` says of them, empty when it says nothing or did not come. */
+export const visitsBy = (trait: keyof typeof TRAITS): Sql<{ value: string; visits: number }> => sql`
+  SELECT said AS value, count() AS visits
+  FROM (
+    SELECT session, anyIf(${TRAITS[trait]}, kind = 'event' AND name = 'session_start') AS said
+    FROM signals WHERE session != '' AND ${filters} GROUP BY session)
+  GROUP BY value ORDER BY visits DESC, value LIMIT 20`;

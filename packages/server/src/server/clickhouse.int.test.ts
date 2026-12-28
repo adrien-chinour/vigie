@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { App } from "../client/app.tsx";
+import audience from "../client/dashboards/audience.tsx";
 import errors from "../client/dashboards/errors.tsx";
 import events from "../client/dashboards/events.tsx";
 import home from "../client/dashboards/home.tsx";
@@ -14,7 +15,23 @@ import sessions from "../client/dashboards/sessions.tsx";
 import { Registry } from "../client/registry.ts";
 import type { Compiled, Param, Scope, Sql } from "../client/sql.ts";
 import { compile, filters, history, period, sql } from "../client/sql.ts";
-import { operations, otherMeasures, releaseTimes, slowest, webVitals } from "../questions.ts";
+import {
+  audienceOverTime,
+  entryPages,
+  exitPages,
+  operations,
+  otherMeasures,
+  pageViews,
+  releaseTimes,
+  returning,
+  slowest,
+  topPages,
+  visitDuration,
+  visitors,
+  visits,
+  visitsBy,
+  webVitals,
+} from "../questions.ts";
 import type { Ask } from "../../../cli/src/read.ts";
 import { read as vigieRead } from "../../../cli/src/read.ts";
 import { createApp } from "./app.ts";
@@ -46,6 +63,9 @@ beforeAll(async () => {
     keys: new Map([
       [hashKey("secret"), { project: "demo", env: "prod" }],
       [hashKey("perf"), { project: "perf", env: "prod" }],
+      [hashKey("audience"), { project: "audience", env: "prod" }],
+      [hashKey("audience-dev"), { project: "audience", env: "dev" }],
+      [hashKey("pageless"), { project: "pageless", env: "prod" }],
       [hashKey("perf-dev"), { project: "perf", env: "dev" }],
     ]),
     config: { title: "Vigie", locale: "en" },
@@ -94,7 +114,7 @@ function queriesOf(address: string): Compiled[] {
   renderToStaticMarkup(
     createElement(App, {
       config: { title: "Vigie", locale: "en" },
-      registry: new Registry({ home, events, sessions, errors, performance, logs }),
+      registry: new Registry({ home, audience, events, sessions, errors, performance, logs }),
     }),
   );
   return asked;
@@ -169,6 +189,7 @@ it.each([
   ["/p/demo/session/session-1", 3],
   ["/p/demo/errors?var-search=boom&var-new=", 5],
   ["/p/demo/errors?var-error=0123456789abcdef&release=1.0.0", 9],
+  ["/p/demo/audience", 14],
   ["/p/demo/performance", 7],
   ["/p/demo/performance?var-operation=GET%20%2Fapi&release=1.0.0", 9],
   ["/p/demo/logs?var-search=it%27s&var-level=warn", 2],
@@ -364,6 +385,138 @@ it("gives the times of a project as computed by hand", async () => {
   expect(said).toMatch(/CLS +0\.4 +5 +few measures/);
   expect(said.indexOf("GET /slow")).toBeLessThan(said.indexOf("GET /often"));
   expect(await vigieRead(["perf", "nothing"], ask)).toMatch(/no Web Vitals[^]*no duration/);
+});
+
+it("counts visitors, visits and pages as by hand", async () => {
+  const now = Date.now();
+  const DAY = 86_400_000;
+  const visit = (
+    id: string,
+    {
+      device,
+      at = now,
+      start = {},
+      pages = [],
+      ends = [],
+      release = "1.0.0",
+      key = "audience",
+    }: {
+      device?: string;
+      at?: number;
+      start?: Record<string, string | boolean>;
+      pages?: string[];
+      ends?: (number | string)[];
+      release?: string;
+      key?: string;
+    },
+  ) =>
+    send(
+      {
+        id: `audience-${id}`,
+        session: `session-${id}`,
+        release,
+        ...(device ? { device } : {}),
+        signals: [
+          { t: at - 5000, kind: "event", name: "session_start", data: start },
+          ...pages.map((path, i) => ({
+            t: at - 4000 + i,
+            kind: "event" as const,
+            name: "page_view",
+            data: { path },
+          })),
+          ...ends.map((secs) => ({ t: at, kind: "event" as const, name: "session_end", data: { secs } })),
+        ],
+      },
+      key,
+    );
+  const mine = { browser: "chrome", os: "windows", lang: "fr", touch: false };
+  // Hidden then shown again, a page says twice that it ends.
+  await visit("aaaa", {
+    device: "device-a",
+    start: { ...mine, referrer: "news.example" },
+    pages: ["/", "/a", "/b"],
+    ends: [60, 100],
+  });
+  await visit("bbbb", {
+    device: "device-a",
+    at: now - 2 * DAY,
+    start: { ...mine, referrer: "search.example" },
+    pages: ["/"],
+    ends: [40],
+  });
+  // No device, and what a visitor may have made up.
+  await visit("cccc", {
+    start: { browser: "firefox", os: "linux", lang: "en", touch: "neither" },
+    pages: ["/"],
+    ends: ["long"],
+  });
+  await visit("dddd", {
+    device: "device-b",
+    start: { browser: "safari", os: "ios", lang: "fr", touch: true },
+    pages: ["/a"],
+    ends: [20],
+    release: "1.1.0",
+  });
+  await visit("eeee", { device: "device-c", pages: ["/dev"], key: "audience-dev" });
+  await visit("ffff", { device: "device-d", start: mine, key: "pageless" });
+  // The server knows the visit, not the device: still the same visit.
+  await send(
+    {
+      id: "audience-server",
+      source: "server",
+      signals: [{ t: now, kind: "log", name: "seen", level: "info", session: "session-aaaa" }],
+    },
+    "audience",
+  );
+  const on = { project: "audience" };
+
+  expect(await read(visitors, on)).toEqual([{ visitors: 2 }]);
+  expect(await read(visits, on)).toEqual([{ visits: 4, anonymous: 1 }]);
+  expect(await read(pageViews, on)).toEqual([{ views: 6 }]);
+  expect(await read(visitDuration, on)).toEqual([{ median: 40_000 }]);
+  expect(await read(returning, on)).toEqual([{ share: 0.5 }]);
+  expect(await read(topPages, on)).toEqual([
+    { path: "/", visits: 3 },
+    { path: "/a", visits: 2 },
+    { path: "/b", visits: 1 },
+  ]);
+  expect(await read(entryPages, on)).toEqual([
+    { path: "/", visits: 3 },
+    { path: "/a", visits: 1 },
+  ]);
+  expect(await read(exitPages, on)).toEqual([
+    { path: "/", visits: 2 },
+    { path: "/a", visits: 1 },
+    { path: "/b", visits: 1 },
+  ]);
+  expect(await read(visitsBy("referrer"), on)).toEqual([
+    { value: "", visits: 2 },
+    { value: "news.example", visits: 1 },
+    { value: "search.example", visits: 1 },
+  ]);
+  expect(await read(visitsBy("browser"), on)).toEqual([
+    { value: "chrome", visits: 2 },
+    { value: "firefox", visits: 1 },
+    { value: "safari", visits: 1 },
+  ]);
+  expect((await read(visitsBy("os"), on))[0]).toEqual({ value: "windows", visits: 2 });
+  expect((await read(visitsBy("lang"), on))[0]).toEqual({ value: "fr", visits: 3 });
+  // What is neither yes nor no is unknown.
+  expect(await read(visitsBy("touch"), on)).toEqual([
+    { value: "false", visits: 2 },
+    { value: "", visits: 1 },
+    { value: "true", visits: 1 },
+  ]);
+  const curve = await read(audienceOverTime, { ...on, step: 86_400 });
+  expect(curve.map(({ visitors, visits }) => [visitors, visits])).toEqual([[2, 4]]);
+
+  expect(await read(visits, { ...on, release: "1.1.0" })).toEqual([{ visits: 1, anonymous: 0 }]);
+  expect(await read(topPages, { ...on, env: "dev" })).toEqual([{ path: "/dev", visits: 1 }]);
+  const pageless = { project: "pageless" };
+  expect(await read(visitors, pageless)).toEqual([{ visitors: 1 }]);
+  expect(await read(pageViews, pageless)).toEqual([{ views: 0 }]);
+  expect(await read(visitDuration, pageless)).toEqual([{ median: null }]);
+  expect(await read(entryPages, pageless)).toEqual([]);
 });
 
 it("reads the stacks of a build with the map its server sent", async () => {

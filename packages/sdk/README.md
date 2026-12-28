@@ -48,6 +48,12 @@ vigie.event("order_paid", { total: 42 });
 Début et fin de session, erreurs non capturées et Web Vitals partent sans rien écrire. `vigie.headers()`, sur les appels à
 votre serveur, relie ses erreurs à la session du visiteur.
 
+Le début de session porte `referrer` : le nom d'hôte du site d'où vient le visiteur, sans chemin ni paramètre. Avec
+`auto: { session: false }`, c'est à vous de l'ajouter si vous le voulez.
+
+Les pages vues demandent l'option `route`, qui ramène une adresse à son gabarit :
+`route: (url) => url.pathname.replace(/^\/commande\/.+/, "/commande/:id")`.
+
 ## Piles lisibles
 
 `sourceMaps(dossier)`, de `@adrien-chinour/vigie/vite`, sort les source maps des fichiers publiés ; `vigie.sourceMaps(dossier)`, côté

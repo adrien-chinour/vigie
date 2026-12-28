@@ -73,6 +73,19 @@ export function agentOf(ua: string): { browser: string; os: string } {
   };
 }
 
+/** The host alone of the page before, when it is another site: its address may say who the visitor is. */
+function originOf(): { referrer?: string } {
+  try {
+    const { hostname } = new URL(document.referrer);
+    // Never an IP address, not even that of a site.
+    if (hostname && hostname !== location.hostname && !/^\[|^[\d.]+$/.test(hostname))
+      return { referrer: hostname };
+  } catch {
+    // None, or not an address.
+  }
+  return {};
+}
+
 function watchPages(core: Core, route: (url: URL) => string): void {
   let last = "";
   const view = (): void => {
@@ -143,6 +156,7 @@ export function createVigie<const C extends Catalog = Catalog>(options: BrowserO
         h: innerHeight,
         dpr: devicePixelRatio,
         lang: navigator.language,
+        ...originOf(),
       },
     });
   if (auto.errors) {

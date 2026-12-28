@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { PublicConfig } from "../config.ts";
 import { App } from "./app.tsx";
+import audience from "./dashboards/audience.tsx";
 import errors from "./dashboards/errors.tsx";
 import events from "./dashboards/events.tsx";
 import home from "./dashboards/home.tsx";
@@ -32,7 +33,7 @@ export async function mount(modules: Record<string, unknown>, folder: string): P
     <StrictMode>
       <App
         config={config}
-        registry={new Registry({ home, events, sessions, errors, performance, logs }, own)}
+        registry={new Registry({ home, audience, events, sessions, errors, performance, logs }, own)}
       />
     </StrictMode>,
   );
