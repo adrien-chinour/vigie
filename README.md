@@ -135,6 +135,9 @@ pnpm vigie status         # la commande, depuis les sources
 - `vp run qa` : format, lint, types et tests, sans Docker.
 - `pnpm test:integration` : le collecteur, chaque requête des tableaux de bord d'origine sur un vrai ClickHouse (dans une
   base `vigie_test` créée puis supprimée), et la compilation d'un dossier de tableaux de bord.
+- `pnpm test:coverage` : les deux ensemble, avec la couverture. Échoue sous 80 % de lignes pour le SDK, la commande et le serveur.
+- `pnpm test:e2e` : trajets complets dans le Chrome de la machine, contre de vrais serveurs et une base `vigie_e2e`. Les captures
+  d'un échec sont dans `e2e/.results/`.
 - `pnpm guide <dossier>` : la documentation en ligne, en HTML, depuis `docs/guide/`. Sa mise en ligne est dans
   [docs/PUBLIER.md](docs/PUBLIER.md#la-documentation).
 - Publier : [docs/PUBLIER.md](docs/PUBLIER.md).

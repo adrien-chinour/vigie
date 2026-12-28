@@ -27,7 +27,9 @@ mainteneur ici. Ses dashboards, son hébergement et son plan sont dans `code/vig
 ## Workflow agent
 
 - **Mode** : produit
-- **Vérification** : `vp run qa`, puis `pnpm test:integration` si `packages/server` ou `packages/cli` change (`pnpm dev:db` d'abord),
-  et `pnpm image` si le `Dockerfile` ou `packages/server/src/main.ts` change.
-- **Portes qualité** : aucune (ni couverture imposée, ni mutation).
+- **Vérification** : `vp run qa`, puis `pnpm test:coverage` (tests unitaires et d'intégration, `pnpm dev:db` d'abord) si
+  `packages/server` ou `packages/cli` change, `pnpm test:e2e` si un produit change ce qu'on voit ou ce qu'on lance (vrai Chrome,
+  base à part), et `pnpm image` si le `Dockerfile` ou `packages/server/src/main.ts` change.
+- **Portes qualité** : `pnpm test:coverage`, 80 % de lignes pour `packages/sdk`, `packages/cli` et `packages/server/src/server`. Pas
+  de mutation.
 - **Fusion** : le mainteneur.
