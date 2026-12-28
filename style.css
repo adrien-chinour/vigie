@@ -1,0 +1,499 @@
+/*
+ * A sea chart: white for deep water, blues for the shallows, buff for the land, and magenta for what the navigator adds
+ * to the print (links, tracks, notes). Names on land stand upright, names of water lean, as on the real ones.
+ */
+@font-face {
+  font-family: Sans;
+  src: url(sans.woff2) format("woff2");
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: Sans;
+  src: url(sans-italic.woff2) format("woff2");
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: Mono;
+  src: url(mono.woff2) format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --large: #fbfdfd;
+  --haut-fond: #e6f2f7;
+  --bas-fond: #c6e1ec;
+  --rive: #9fcbdd;
+  --terre: #f3dfa2;
+  --encre: #16303d;
+  --encre-pale: #4d6874;
+  --magenta: #9c1c69;
+  --rouge: #b92c1b;
+  /* The graduated edge of a chart: one minute black, one minute white. */
+  --echelle: var(--encre) 0 24px, var(--large) 24px 48px;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  background: var(--large);
+  color: var(--encre);
+  font:
+    1.0625rem/1.65 Sans,
+    system-ui,
+    sans-serif;
+}
+a {
+  color: var(--magenta);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--magenta);
+  outline-offset: 3px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem clamp(1.1rem, 4vw, 3.5rem);
+}
+.marque {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+nav {
+  display: flex;
+  gap: 1.4rem;
+}
+
+.ouverture {
+  position: relative;
+  height: clamp(30rem, 74vh, 42rem);
+  border-block: 1px solid var(--encre);
+  padding-block: 7px;
+  background:
+    repeating-linear-gradient(90deg, var(--echelle)) top / 100% 6px no-repeat,
+    repeating-linear-gradient(90deg, var(--echelle)) bottom / 100% 6px no-repeat;
+}
+.carte {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-block: 1px solid var(--encre);
+  background: var(--large);
+}
+.titre {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(48%, 41rem);
+  padding-left: clamp(1.1rem, 4vw, 3.5rem);
+}
+h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 5.1vw, 4.6rem);
+  font-weight: 700;
+  font-stretch: 78%;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.titre p {
+  max-width: 33rem;
+  margin: 1.4rem 0 0;
+}
+.bouton,
+button {
+  font: inherit;
+  cursor: pointer;
+}
+.bouton,
+#panne {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border: 1.5px solid var(--magenta);
+  border-radius: 3px;
+  background: var(--large);
+  color: var(--magenta);
+  font-weight: 600;
+  text-decoration: none;
+}
+.bouton:hover,
+#panne:hover {
+  background: var(--magenta);
+  color: var(--large);
+}
+#panne {
+  margin-left: 0.4rem;
+  padding: 0.25rem 0.8rem;
+}
+
+.carte text {
+  font-family: Sans, sans-serif;
+  fill: var(--encre);
+}
+.ligne {
+  fill: none;
+  stroke: #6fa3b8;
+  stroke-width: 1.6;
+}
+.eau3 {
+  fill: var(--haut-fond);
+}
+.eau2 {
+  fill: var(--bas-fond);
+}
+.eau1 {
+  fill: var(--rive);
+}
+.terre {
+  fill: var(--terre);
+  stroke: var(--encre);
+  stroke-width: 1.2;
+}
+.sondes {
+  font-size: 11.5px;
+  opacity: 0.62;
+}
+.sondes text {
+  font-style: italic;
+}
+.sondes .dm {
+  font-size: 8px;
+}
+.rose circle,
+.rose path {
+  fill: none;
+  stroke: var(--magenta);
+  stroke-width: 0.8;
+}
+.rose text {
+  fill: var(--magenta);
+  font-size: 10px;
+  text-anchor: middle;
+}
+.route {
+  fill: none;
+  stroke: var(--magenta);
+  stroke-width: 1.5;
+  stroke-dasharray: 9 5;
+}
+.port {
+  fill: var(--large);
+  stroke: var(--encre);
+  stroke-width: 1.6;
+}
+.carte .lieu {
+  font-size: 14px;
+  font-weight: 500;
+}
+.carte .grand {
+  font-size: 21px;
+  font-weight: 700;
+}
+.carte .note {
+  fill: var(--magenta);
+  font-size: 13.5px;
+  font-style: italic;
+}
+.carte .mer {
+  fill: #3c7f9a;
+  font-size: 25px;
+  font-style: italic;
+  letter-spacing: 0.05em;
+}
+.secteur {
+  stroke: var(--encre);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 4;
+}
+.feu {
+  fill: none;
+  stroke: #e9a800;
+  stroke-width: 5;
+}
+.flamme {
+  fill: var(--magenta);
+}
+.etoile {
+  fill: var(--encre);
+}
+#navires circle {
+  fill: var(--magenta);
+  stroke: var(--large);
+  stroke-width: 1.5;
+}
+#navires .error {
+  fill: var(--rouge);
+}
+
+.corps {
+  display: grid;
+  grid-template-columns: minmax(0, 43rem) minmax(17rem, 23rem);
+  justify-content: space-between;
+  gap: clamp(2.5rem, 6vw, 6rem);
+  max-width: 82rem;
+  padding: 0 clamp(1.1rem, 4vw, 3.5rem);
+}
+article {
+  padding-bottom: 6rem;
+}
+article section {
+  padding-top: 4.5rem;
+  scroll-margin-top: -1rem;
+}
+h2 {
+  margin: 0 0 1rem;
+  font-size: 2rem;
+  font-weight: 700;
+  font-stretch: 84%;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+article p,
+article ul {
+  max-width: 38rem;
+  margin: 0 0 1.1rem;
+}
+article ul {
+  padding-left: 1.2rem;
+}
+li + li {
+  margin-top: 0.35rem;
+}
+.aparte {
+  color: var(--magenta);
+  font-style: italic;
+}
+code,
+pre,
+#lignes {
+  font-family: Mono, ui-monospace, monospace;
+  font-variant-ligatures: none;
+}
+p code {
+  font-size: 0.9em;
+}
+pre {
+  margin: 0 0 1.4rem;
+  overflow-x: auto;
+  padding: 1rem 1.2rem;
+  border-left: 5px solid var(--rive);
+  background: var(--haut-fond);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+pre.brut {
+  border-color: #d9dfe1;
+  background: #f1f4f5;
+  color: var(--encre-pale);
+}
+pre b {
+  background: var(--terre);
+  font-weight: 600;
+}
+pre i {
+  color: var(--magenta);
+  font-style: normal;
+}
+figure {
+  margin: 0 0 1.4rem;
+}
+figure img {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+figcaption {
+  color: var(--encre-pale);
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
+#journal {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  height: 100vh;
+  padding: 4.5rem 0 0 1.4rem;
+  background: repeating-linear-gradient(0deg, var(--echelle)) left / 6px 100% no-repeat;
+  border-left: 1px solid var(--encre);
+}
+#replier {
+  padding: 0 0 0.8rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: default;
+}
+#derniere {
+  display: none;
+}
+#lignes {
+  flex: 1;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0 0 2rem;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  list-style: none;
+}
+#lignes li {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0.32rem 0;
+  overflow-wrap: anywhere;
+}
+#lignes time {
+  color: var(--encre-pale);
+  text-align: right;
+}
+#lignes strong {
+  font-weight: 700;
+}
+#lignes .donnees {
+  display: block;
+  color: var(--encre-pale);
+}
+#lignes .donnees b {
+  color: var(--encre);
+  font-weight: 400;
+}
+#lignes .error {
+  background: #fbe9e6;
+}
+#lignes .error strong {
+  color: var(--rouge);
+}
+#lignes .pile {
+  display: block;
+  margin-top: 0.3rem;
+  white-space: pre-wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #lignes li {
+    animation: arrive 0.35s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      background: var(--terre);
+    }
+  }
+}
+
+@media (max-width: 80rem) {
+  h1 {
+    font-size: clamp(2.5rem, 4.2vw, 3.4rem);
+  }
+  .titre {
+    width: 44%;
+  }
+}
+@media (max-width: 60rem) {
+  .ouverture {
+    display: flex;
+    flex-direction: column-reverse;
+    height: auto;
+  }
+  .carte {
+    height: 21rem;
+    border-bottom: 0;
+  }
+  .titre {
+    position: static;
+    width: auto;
+    padding: 2rem 1.1rem 2.2rem;
+  }
+  .sondes,
+  .carte .mer,
+  .carte .phare {
+    display: none;
+  }
+  .carte .lieu,
+  .carte .note {
+    font-size: 21px;
+  }
+  .carte .grand {
+    font-size: 30px;
+  }
+  .corps {
+    display: block;
+  }
+  article {
+    padding-bottom: 8rem;
+  }
+  #panne {
+    display: block;
+    margin: 0.7rem 0 0;
+    padding: 0.6rem 1rem;
+  }
+  #journal {
+    position: fixed;
+    inset: auto 0 0;
+    height: auto;
+    max-height: 60vh;
+    padding: 6px 0 0;
+    border: 0;
+    border-top: 1px solid var(--encre);
+    background: repeating-linear-gradient(90deg, var(--echelle)) top / 100% 6px no-repeat var(--large);
+  }
+  #replier {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1.1rem;
+    border-top: 1px solid var(--encre);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  #derniere {
+    display: block;
+    overflow: hidden;
+    color: var(--encre-pale);
+    font:
+      0.75rem/2 Mono,
+      monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #derniere.error {
+    color: var(--rouge);
+  }
+  #lignes {
+    display: none;
+    padding: 0 1.1rem 1rem;
+  }
+  #replier[aria-expanded="true"] + #lignes {
+    display: block;
+  }
+}
