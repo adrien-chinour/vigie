@@ -1,0 +1,105 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  binaries:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The tag is the version of the three products
+        run: |
+          for name in server cli sdk; do
+            test "v$(jq -r .version packages/$name/package.json)" = "$GITHUB_REF_NAME"
+          done
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { version: 12.30.1 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm binary all
+      - run: cd packages/sdk && pnpm pack --out ../cli/dist/bin/sdk.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: built, path: packages/cli/dist/bin, if-no-files-found: error }
+
+  # Built on Linux for every system: each one starts it before anyone downloads it.
+  starts:
+    needs: binaries
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, file: vigie-linux-x64 }
+          - { os: ubuntu-24.04-arm, file: vigie-linux-arm64 }
+          - { os: macos-latest, file: vigie-darwin-arm64 }
+          - { os: windows-latest, file: vigie-win32-x64.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: built }
+      - shell: bash
+        env: { FILE: "${{ matrix.file }}" }
+        run: |
+          chmod +x "$FILE"
+          test "v$("./$FILE" version)" = "$GITHUB_REF_NAME"
+
+  image:
+    needs: starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: built }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" vigie-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --generate-notes
+
+  npm:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # npm trusts this workflow of this repository: no token is kept.
+    permissions: { id-token: write }
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, registry-url: "https://registry.npmjs.org" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: built }
+      - run: |
+          if npm view "vigie@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then echo "already on npm"; exit 0; fi
+          npm publish ./sdk.tgz --access public
