@@ -51,7 +51,7 @@
 }
 
 /*
- * Open sea: paper charts by day, a bridge at night. Amber is the lantern of the mark, and nothing else. The colours of
+ * Open sea: paper charts by day, a bridge at night. The colours of
  * the signals (event, log, metric, span) pass the colour-blind check on both cards; red is kept for errors.
  * Each value reads light-dark(day, night).
  */
@@ -69,7 +69,6 @@
   --primary-foreground: light-dark(#ffffff, #06141d);
   --destructive: light-dark(#c4321f, #f2705f);
   --warn: light-dark(#8f5400, #e6a94d);
-  --lantern: #f5a524;
   --event: light-dark(#0b7fab, #2b9ccb);
   --log: light-dark(#c9760a, #c4761a);
   --metric: light-dark(#6a55c9, #8a78e0);
