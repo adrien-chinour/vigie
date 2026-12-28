@@ -9,6 +9,10 @@ export interface Format {
   change: (ratio: number) => string;
   percent: (ratio: number) => string;
   duration: (ms: number) => string;
+  /** Finer than `duration`: 2.5 s. */
+  timing: (ms: number) => string;
+  /** Without a unit, small: 0.104. */
+  score: (n: number) => string;
   clock: (t: number) => string;
   date: (t: number) => string;
   moment: (t: number) => string;
@@ -28,6 +32,8 @@ export function duration(ms: number): string {
 export function createFormat(locale: Locale): Format {
   const m = MESSAGES[locale];
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const tenths = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const score = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
   const change = new Intl.NumberFormat(locale, {
@@ -45,6 +51,11 @@ export function createFormat(locale: Locale): Format {
     change: (n) => change.format(n),
     percent: (n) => percent.format(n),
     duration,
+    timing(ms) {
+      if (ms < 999.5) return `${ms < 10 ? tenths.format(ms) : Math.round(ms)} ms`;
+      return ms < 59_995 ? `${number.format(ms / 1000)} s` : duration(ms);
+    },
+    score: (n) => score.format(n),
     clock: date({ hour: "2-digit", minute: "2-digit", second: "2-digit" }),
     date: date({ day: "numeric", month: "short" }),
     moment: date({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),

@@ -6,6 +6,7 @@ import errors from "./dashboards/errors.tsx";
 import events from "./dashboards/events.tsx";
 import home from "./dashboards/home.tsx";
 import logs from "./dashboards/logs.tsx";
+import performance from "./dashboards/performance.tsx";
 import sessions from "./dashboards/sessions.tsx";
 import { Registry } from "./registry.ts";
 import { applyTheme, paintBar, readTheme } from "./theme.ts";
@@ -29,7 +30,10 @@ export async function mount(modules: Record<string, unknown>, folder: string): P
   document.documentElement.lang = config.locale;
   createRoot(document.querySelector("#root")!).render(
     <StrictMode>
-      <App config={config} registry={new Registry({ home, events, sessions, errors, logs }, own)} />
+      <App
+        config={config}
+        registry={new Registry({ home, events, sessions, errors, performance, logs }, own)}
+      />
     </StrictMode>,
   );
 }
