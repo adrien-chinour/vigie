@@ -101,5 +101,5 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: built }
       - run: |
-          if npm view "vigie@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then echo "already on npm"; exit 0; fi
+          if npm view "@adrien-chinour/vigie@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then echo "already on npm"; exit 0; fi
           npm publish ./sdk.tgz --access public
