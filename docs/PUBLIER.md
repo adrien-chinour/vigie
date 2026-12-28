@@ -11,7 +11,7 @@ Une étiquette `vX.Y.Z` publie les trois produits, à la même version. C'est le
    cd packages/sdk && pnpm publish --access public
    ```
 
-2. **npm** : dans les réglages du paquet `vigie`, ajouter un « Trusted Publisher » GitHub Actions, dépôt
+2. **npm** : dans les réglages du paquet `@adrien-chinour/vigie`, ajouter un « Trusted Publisher » GitHub Actions, dépôt
    `adrien-chinour/vigie`, workflow `release.yml`. Aucun jeton n'est gardé dans le dépôt.
 3. **GitHub** : après la première image, rendre public le paquet `vigie` du registre (Package settings, Change visibility).
 

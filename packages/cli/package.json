@@ -10,9 +10,9 @@
     "binary": "node scripts/binary.ts"
   },
   "devDependencies": {
+    "@adrien-chinour/vigie": "workspace:*",
     "@vigie/server": "workspace:*",
     "deno": "2.9.9",
-    "vigie": "workspace:*",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   }

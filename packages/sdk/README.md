@@ -1,10 +1,10 @@
-# vigie
+# @adrien-chinour/vigie
 
 Envoie à votre [Vigie](https://github.com/adrien-chinour/vigie) les événements, logs, erreurs, métriques et durées d'une
 application JavaScript, dans le navigateur et sous Node. Aucune dépendance, 4 Ko compressés au plus dans le navigateur.
 
 ```sh
-npm i vigie
+npm i @adrien-chinour/vigie
 ```
 
 ## Serveur
@@ -12,7 +12,7 @@ npm i vigie
 Le navigateur n'appelle jamais Vigie : il passe par votre serveur, qui garde la clé.
 
 ```ts
-import { createVigie } from "vigie/node";
+import { createVigie } from "@adrien-chinour/vigie/node";
 
 const vigie = createVigie({ release: VERSION, endpoint: process.env.VIGIE_URL, key: process.env.VIGIE_KEY });
 
@@ -28,7 +28,7 @@ Sans adresse ni clé, rien n'est envoyé et rien n'échoue.
 ## Navigateur
 
 ```ts
-import { createVigie, defineCatalog } from "vigie";
+import { createVigie, defineCatalog } from "@adrien-chinour/vigie";
 
 const catalog = defineCatalog({
   order_paid: { description: "Une commande vient d'être payée", data: { total: "number" } },
@@ -50,7 +50,7 @@ votre serveur, relie ses erreurs à la session du visiteur.
 
 ## Piles lisibles
 
-`sourceMaps(dossier)`, de `vigie/vite`, sort les source maps des fichiers publiés ; `vigie.sourceMaps(dossier)`, côté
+`sourceMaps(dossier)`, de `@adrien-chinour/vigie/vite`, sort les source maps des fichiers publiés ; `vigie.sourceMaps(dossier)`, côté
 serveur, les donne à Vigie.
 
 Comportement complet : [spécification, section 4](https://github.com/adrien-chinour/vigie/blob/main/docs/SPEC.md).

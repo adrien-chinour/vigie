@@ -40,7 +40,7 @@ export interface NodeVigie<C extends Catalog> extends ServerReporter<C> {
    */
   relay(body: string, client: string): Promise<number>;
   /**
-   * Gives Vigie the source maps that `sourceMaps` of `vigie/vite` put in `dir`: the stacks of the
+   * Gives Vigie the source maps that `sourceMaps` of `@adrien-chinour/vigie/vite` put in `dir`: the stacks of the
    * browsers then show the lines of the sources. To call when the server starts. Returns how many were sent.
    */
   sourceMaps(dir: string): Promise<number>;

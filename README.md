@@ -12,7 +12,7 @@ afficher n'importe quoi. Spécification : [docs/SPEC.md](docs/SPEC.md).
 |---|---|---|
 | **Le serveur** | Reçoit les signaux, les garde, montre vos tableaux de bord | Image Docker `ghcr.io/adrien-chinour/vigie` |
 | **La commande `vigie`** | Interroge une instance depuis un terminal, pour vous et vos agents | Binaire autonome, dans les versions GitHub |
-| **Le SDK** | Envoie les signaux d'un projet JavaScript | Paquet npm `vigie` |
+| **Le SDK** | Envoie les signaux d'un projet JavaScript | Paquet npm `@adrien-chinour/vigie` |
 
 **Aucun des trois n'est encore publié.** D'ici là, `pnpm image` et `pnpm binary` les fabriquent depuis ce dépôt.
 
@@ -79,7 +79,7 @@ même bouton supprime l'adresse.
 
 ## Le SDK
 
-`npm i vigie`, puis ([détail](packages/sdk/README.md)) :
+`npm i @adrien-chinour/vigie`, puis ([détail](packages/sdk/README.md)) :
 
 1. Créer une clé, poser `VIGIE_URL` et `VIGIE_KEY` sur le serveur du projet.
 2. Serveur : une route `POST /api/vigie` qui appelle `vigie.relay(corps, adresse)` et répond le statut rendu.

@@ -1,4 +1,4 @@
-import type { Batch } from "vigie/protocol";
+import type { Batch } from "@adrien-chinour/vigie/protocol";
 import { expect, it } from "vitest";
 import { fingerprint, firstFrame, hashKey, parseKeys, signature, toRows } from "./ingest.ts";
 

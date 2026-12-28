@@ -1,4 +1,4 @@
-import { LEVELS } from "vigie/protocol";
+import { LEVELS } from "@adrien-chinour/vigie/protocol";
 import { useVigie } from "../context.ts";
 import { defineDashboard, select, text } from "../define.ts";
 import { Grid, Logs, TimeSeries } from "../panels.tsx";

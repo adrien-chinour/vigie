@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
-import { createVigie } from "vigie/node";
-import type { Batch } from "vigie/protocol";
+import { createVigie } from "@adrien-chinour/vigie/node";
+import type { Batch } from "@adrien-chinour/vigie/protocol";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";

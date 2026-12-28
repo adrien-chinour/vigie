@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
-import { InvalidBatch, LIMITS, parseBatch, RELEASE } from "vigie/protocol";
+import { InvalidBatch, LIMITS, parseBatch, RELEASE } from "@adrien-chinour/vigie/protocol";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { Context } from "hono";

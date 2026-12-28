@@ -47,7 +47,7 @@ version.
 |---|---|---|---|
 | Serveur : collecteur, API de lecture, tableaux de bord et leur compilateur | `packages/server` | Image Docker `ghcr.io/adrien-chinour/vigie` | Node 24, Hono, React, Vite |
 | Commande `vigie`, qui interroge une instance et ne contient aucun serveur | `packages/cli` | Binaires autonomes (Linux, macOS, Windows), `install.sh` | TypeScript, `deno compile` |
-| SDK : navigateur, Node, relais, protocole partagé avec le collecteur | `packages/sdk` | Paquet npm `vigie` | TypeScript, sans dépendance |
+| SDK : navigateur, Node, relais, protocole partagé avec le collecteur | `packages/sdk` | Paquet npm `@adrien-chinour/vigie` | TypeScript, sans dépendance |
 
 `example/` est l'instance à copier : `compose.yaml`, `Dockerfile`, configuration et une page. Le binaire n'a que les droits
 dont il a besoin : réseau, fichiers, et sept variables d'environnement. Il ne peut lancer aucun programme.
@@ -138,7 +138,7 @@ même modèle ; seules les requêtes et l'expiration changent.
 ### Usage
 
 ```ts
-import { createVigie, defineCatalog } from "vigie";
+import { createVigie, defineCatalog } from "@adrien-chinour/vigie";
 
 const catalog = defineCatalog({
   building_placed: {
@@ -163,7 +163,7 @@ vigie.metric("fps", 58);
 
 L'environnement ne se déclare pas : la clé d'écriture le donne.
 
-Côté serveur, `vigie/node` ajoute les durées, les signaux d'une requête et le relais, sans dépendre d'un
+Côté serveur, `@adrien-chinour/vigie/node` ajoute les durées, les signaux d'une requête et le relais, sans dépendre d'un
 framework :
 
 ```ts

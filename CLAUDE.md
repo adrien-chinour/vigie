@@ -5,7 +5,7 @@ mainteneur ici. Ses dashboards, son hébergement et son plan sont dans `code/vig
 
 - Spécification : `docs/SPEC.md`. À lire en entier avant de coder. Respecter les statuts Décidé / Proposé.
 - Trois produits : `packages/server` (image Docker), `packages/cli` (binaire `vigie`, sans aucun code de serveur),
-  `packages/sdk` (paquet npm `vigie`). Seul le SDK va sur npm.
+  `packages/sdk` (paquet npm `@adrien-chinour/vigie`). Seul le SDK va sur npm.
 - Quatre contrats publics (section 11) : une rupture change la version majeure.
 
 ## Règles

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { Batch } from "vigie/protocol";
-import { InvalidBatch, parseBatch } from "vigie/protocol";
+import type { Batch } from "@adrien-chinour/vigie/protocol";
+import { InvalidBatch, parseBatch } from "@adrien-chinour/vigie/protocol";
 import type { Key } from "./ingest.ts";
 import { isName, toRows } from "./ingest.ts";
 
