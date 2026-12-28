@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import type { InlineConfig } from "vite";
 import type { Config } from "./config.ts";
 import { home, provide } from "./provide.ts";
+import { ICONS, PAPER } from "./server/pwa.ts";
 
 const USAGE = `From the folder of an instance:
   vigie-server               runs it as built, or the standard one when the folder holds nothing
@@ -85,6 +86,7 @@ async function prepare(): Promise<Config> {
   for (const name of ["react", "react-dom", "recharts"])
     await symlink(resolve(home, "node_modules", name), resolve(work, "node_modules", name));
   await cp(resolve(home, "favicon.svg"), resolve(work, "public/favicon.svg"));
+  for (const name of ICONS) await cp(resolve(home, "icons", name), resolve(work, "public", name));
   const own = resolve(instance, "public");
   if (existsSync(own)) await cp(own, resolve(work, "public"), { recursive: true });
   await types();
@@ -93,10 +95,14 @@ async function prepare(): Promise<Config> {
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="${PAPER.light}" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="${PAPER.dark}" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <title>Vigie</title>
   </head>
   <body>
@@ -155,6 +161,8 @@ async function dev(): Promise<void> {
   const target = `http://127.0.0.1:${port}`;
   const signedIn = `Basic ${Buffer.from(`${ADMIN_USER}:${ADMIN_PASSWORD}`).toString("base64")}`;
   const own = HOST === "127.0.0.1";
+  // On one's own machine the password is given for us.
+  const asked = own ? { target, headers: { Authorization: signedIn } } : target;
   const base = await pages();
   const { createServer } = await import("vite");
   const server = await createServer({
@@ -167,7 +175,8 @@ async function dev(): Promise<void> {
         configureServer({ middlewares }) {
           middlewares.use((req, res, next) => {
             // These have their own doors: a password, a token or a key.
-            const open = /^\/(?:ingest|api|w)\//.test(req.url ?? "");
+            const { url = "" } = req;
+            const open = /^\/(?:ingest|api|w)\//.test(url) || ICONS.some((name) => url === `/${name}`);
             if (own || open || req.headers.authorization === signedIn) return next();
             res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Vigie"' }).end();
           });
@@ -182,8 +191,9 @@ async function dev(): Promise<void> {
       fs: { allow: [instance, resolve(home, "../..")] },
       proxy: {
         "/api/health": target,
-        // On one's own machine the password is given for us.
-        "/api": own ? { target, headers: { Authorization: signedIn } } : target,
+        "/api": asked,
+        "/manifest.webmanifest": asked,
+        "/sw.js": asked,
         "/ingest": target,
         // Under the address asked for: the page gives it to Claude.
         "/w/": { target },

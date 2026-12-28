@@ -333,6 +333,18 @@ rien : l'image fournit `@vigie/dashboards`, `@vigie/dashboards/ui`, `@vigie/dash
 Le serveur ne compile jamais à son démarrage : des pages non compilées sont une erreur, dite au lancement. Sans page à soi,
 `VIGIE_TITLE` et `VIGIE_LOCALE` (`en` ou `fr`) règlent l'image.
 
+### Installation comme une application
+
+**Décidé** : les pages s'installent depuis le navigateur (`/manifest.webmanifest`, au titre et à la langue de l'instance).
+
+- Aucun chiffre n'est gardé : le service worker n'ouvre aucun cache et porte seulement l'écran « Pas de connexion ». Il ne
+  répond qu'à l'ouverture d'une page sans réseau, après avoir essayé le serveur, qui peut être sur la même machine. Avec un
+  réseau il reste à l'écart : c'est le navigateur qui demande le mot de passe.
+- Une page déjà ouverte qui perd le réseau montre le même écran à la place de ses chiffres.
+- Hors de `assets/`, dont les noms changent avec le contenu, tout est redemandé au serveur : un rechargement suffit après une
+  mise à jour.
+- Une instance remplace les icônes par des fichiers du même nom dans son dossier `public/`.
+
 ### Pages communes à tous les projets
 
 | Page | Répond à |
@@ -402,6 +414,7 @@ le message à coller dans Claude. L'application Claude n'offre aucun lien qui re
 - Dix mauvais mots de passe en 10 min bloquent l'adresse jusqu'à la fin de la fenêtre.
 - Tableau de bord et API de lecture derrière une authentification HTTP Basic, jeton séparé pour la commande, limité aux
   requêtes. Sans identifiants ni jeton configurés, ces routes répondent `404`.
+- Les icônes d'installation, nommées une à une, se lisent sans mot de passe ; le manifeste et les pages, non.
 - Les adresses de widgets (section 7) s'ouvrent sans mot de passe ; seul un compte des tableaux de bord en crée et en supprime.
 - ClickHouse n'est joignable que sur le réseau interne de l'hébergement.
 - Tout texte reçu s'affiche comme du texte.

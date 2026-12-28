@@ -159,7 +159,7 @@ function Details<Row>({ title, result, body }: { title: ReactNode; result: Resul
           <Maximize2Icon />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-6xl">
+      <DialogContent className="max-h-[min(92dvh,calc(100dvh-2*max(var(--safe-top),var(--safe-bottom))))] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-6xl">
         <DialogHeader className="flex-row flex-wrap items-center gap-3 pr-10">
           <DialogTitle className="text-lg">{title}</DialogTitle>
           <DialogDescription className="nums mr-auto">

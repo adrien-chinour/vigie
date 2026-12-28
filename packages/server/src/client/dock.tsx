@@ -117,7 +117,7 @@ export function Dock({
   return (
     <nav
       aria-label={messages.dashboards}
-      className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center sm:bottom-5"
+      className="pointer-events-none fixed right-(--safe-right) bottom-[max(0.75rem,calc(var(--safe-bottom)+0.25rem))] left-(--safe-left) z-40 flex justify-center sm:bottom-[max(1.25rem,calc(var(--safe-bottom)+0.25rem))]"
     >
       <motion.div
         ref={glass}
@@ -126,12 +126,15 @@ export function Dock({
         initial={false}
         animate={size ?? {}}
       >
-        <div ref={content} className="w-max max-w-[calc(100vw-1.5rem)] shrink-0 p-1.5">
+        <div
+          ref={content}
+          className="w-max max-w-[calc(100vw-1.5rem-var(--safe-left)-var(--safe-right))] shrink-0 p-1.5"
+        >
           {open && (
             <motion.div
               initial={{ opacity: 0, filter: "blur(6px)" }}
               animate={{ opacity: 1, filter: "blur(0px)" }}
-              className="w-[min(calc(100vw-2.25rem),40rem)] pb-1.5"
+              className="w-[min(calc(100vw-2.25rem-var(--safe-left)-var(--safe-right)),40rem)] pb-1.5"
             >
               <Finder registry={registry} projects={projects} day={day} close={() => toggle(false)} />
             </motion.div>
