@@ -8,15 +8,19 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import type { PublicConfig } from "../config.ts";
+import type { Widget } from "../widget.ts";
 import type { ClickHouse, Value } from "./clickhouse.ts";
-import { ClickHouseError } from "./clickhouse.ts";
+import { ClickHouseError, isValue } from "./clickhouse.ts";
 import type { Key } from "./ingest.ts";
 import { importToken, isKey, readImport } from "./import.ts";
 import { hashKey, toRows } from "./ingest.ts";
 import { FILE, Maps, parseMap } from "./maps.ts";
+import { page, PAGE_SCRIPT, promptOf } from "./widget-page.ts";
+import type { Kept } from "./widgets.ts";
+import { isSpec, UUID, Widgets, WIDGETS } from "./widgets.ts";
 
 export interface AppOptions {
-  writer: Pick<ClickHouse, "insert" | "ping" | "query">;
+  writer: Pick<ClickHouse, "insert" | "ping" | "query" | "run">;
   reader: Pick<ClickHouse, "query">;
   keys: Map<string, Key>;
   config: PublicConfig;
@@ -44,9 +48,12 @@ const same = (a: string, b: string): boolean =>
 const clientOf = (c: Context): string =>
   c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
 
-const isValue = (v: unknown): v is Value =>
-  ["string", "number", "boolean"].includes(typeof v) ||
-  (Array.isArray(v) && v.every((item) => typeof item === "string"));
+/** The address Vigie was reached at, in front of the proxy. */
+const originOf = (c: Context): string => {
+  const { protocol, host } = new URL(c.req.url);
+  const outside = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+  return `${outside === "https" ? "https:" : protocol}//${host}`;
+};
 
 function isQuery(x: unknown): x is { sql: string; params: Record<string, { value: Value }> } {
   if (typeof x !== "object" || x === null || !("sql" in x) || !("params" in x)) return false;
@@ -70,6 +77,7 @@ export function createApp(options: AppOptions): Hono {
     log = console.error,
   } = options;
   const maps = new Maps(writer, now);
+  const widgets = new Widgets(writer, reader, now, log);
   const keyOf = (c: Context): Key | undefined => {
     const [, secret] = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "") ?? [];
     return secret ? keys.get(hashKey(secret)) : undefined;
@@ -146,6 +154,32 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ accepted: file }, 202);
   });
 
+  // A widget has no password to give: its address is the secret, and opens the few figures chosen for it.
+  app.get("/w/page.js", (c) => c.body(PAGE_SCRIPT, 200, { "Content-Type": "text/javascript" }));
+  app.get("/w/:id/data", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Access-Control-Allow-Origin", "*");
+    const { id } = c.req.param();
+    const widget = UUID.test(id) ? await widgets.find(id) : undefined;
+    if (!widget) return c.json({ error: "no such widget" }, 404);
+    const data = await widgets.read(widget);
+    if (data.panels.every((p) => "error" in p))
+      return c.json({ error: "the figures are not there yet" }, 502);
+    return c.json({ ...data, link: originOf(c) + widget.spec.path });
+  });
+  app.get("/w/:id", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { id } = c.req.param();
+    const widget = UUID.test(id) ? await widgets.find(id) : undefined;
+    return c.html(
+      page(
+        widget && { title: widget.spec.title, prompt: promptOf(widget, originOf(c), config.locale) },
+        config.locale,
+      ),
+      widget ? 200 : 404,
+    );
+  });
+
   let failures = { since: 0, counts: new Map<string, number>() };
   app.use(async (c, next) => {
     if (!admin && !tokens.size) return c.notFound();
@@ -191,6 +225,32 @@ export function createApp(options: AppOptions): Hono {
       log(`query failed: ${String(e)}`);
       return c.json({ error: "the database does not answer" }, 502);
     }
+  });
+
+  const shown = ({ id, at, spec }: Kept, c: Context): Widget => ({
+    id,
+    at,
+    title: spec.title,
+    project: spec.project,
+    period: spec.period,
+    url: `${originOf(c)}/w/${id}`,
+    prompt: promptOf({ id, at, spec }, originOf(c), config.locale),
+  });
+  app.get("/api/widgets", async (c) => c.json((await widgets.all()).map((w) => shown(w, c))));
+  app.post("/api/widgets", bodyLimit({ maxSize: 100_000 }), async (c) => {
+    if (!c.req.header("content-type")?.startsWith("application/json"))
+      return c.json({ error: "JSON expected" }, 415);
+    const asked: unknown = await c.req.json().catch(() => undefined);
+    if (!isSpec(asked)) return c.json({ error: "invalid widget" }, 400);
+    if ((await widgets.all()).length >= WIDGETS)
+      return c.json({ error: `${WIDGETS} widgets at most: delete one` }, 409);
+    return c.json(shown(await widgets.add(asked), c), 201);
+  });
+  app.delete("/api/widgets/:id", async (c) => {
+    const { id } = c.req.param();
+    if (!UUID.test(id)) return c.json({ error: "no such widget" }, 404);
+    await widgets.remove(id);
+    return c.body(null, 204);
   });
 
   // A history kept elsewhere, with its dates. Only for whoever is signed in: a write key cannot choose when a signal

@@ -2,7 +2,7 @@ export type Param = string | number | boolean | readonly string[];
 
 /** Filled when the query runs, from what the viewer chose in the header. */
 type Hole = "filters" | "history" | "period" | "bucket";
-type Part = string | { value: Param } | { hole: Hole };
+type Part = string | { value: Param } | { hole: Hole } | { clock: "since" | "until" };
 
 declare const row: unique symbol;
 /** A query, or a piece of one. `Row` is what it returns. */
@@ -66,8 +66,9 @@ function typeOf(value: Param): string {
 }
 
 function fill(hole: Hole, scope: Scope): readonly Part[] {
-  const { project, env, release, since, until, step } = scope;
-  const range = sql`received_at >= fromUnixTimestamp64Milli(${since}) AND received_at < fromUnixTimestamp64Milli(${until})`;
+  const { project, env, release, step } = scope;
+  // Under names of their own: a widget asks the same query later, with another clock.
+  const range = sql`received_at >= fromUnixTimestamp64Milli(${make([{ clock: "since" }])}) AND received_at < fromUnixTimestamp64Milli(${make([{ clock: "until" }])})`;
   if (hole === "period") return range.parts;
   if (hole === "bucket")
     return sql`toUnixTimestamp(toStartOfInterval(received_at, toIntervalSecond(${step}))) * 1000`.parts;
@@ -88,6 +89,10 @@ export function compile(query: Sql<unknown>, scope: Scope): Compiled {
   const write = (part: Part): string => {
     if (typeof part === "string") return part;
     if ("hole" in part) return fill(part.hole, scope).map(write).join("");
+    if ("clock" in part) {
+      params[part.clock] = { type: "Int64", value: scope[part.clock] };
+      return `{${part.clock}:Int64}`;
+    }
     const type = typeOf(part.value);
     const key = `${type} ${JSON.stringify(part.value)}`;
     const name = names.get(key) ?? `p${names.size}`;
@@ -106,7 +111,7 @@ export function readable({ sql: text, params }: Compiled): string {
     return typeof value === "object" ? `[${value.map(quote).join(", ")}]` : String(value);
   };
   return dedent(
-    text.replace(/\{(p\d+):[^}]+\}/g, (whole, name: string) => {
+    text.replace(/\{(p\d+|since|until):[^}]+\}/g, (whole, name: string) => {
       const param = params[name];
       return param ? literal(param.value) : whole;
     }),

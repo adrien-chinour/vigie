@@ -18,7 +18,7 @@ function setup(admin: { user: string; password: string } | null = { user: "a", p
   const query = vi.fn((_sql: string, _params?: Record<string, unknown>) => Promise.resolve([{ n: 1 }]));
   const ping = vi.fn(() => Promise.resolve(true));
   const app = createApp({
-    writer: { insert, ping, query: () => Promise.resolve([]) },
+    writer: { insert, ping, query: () => Promise.resolve([]), run: () => Promise.resolve() },
     reader: { query: query as unknown as ClickHouse["query"] },
     keys: new Map([[hashKey("secret"), { project: "demo", env: "prod" }]]),
     config: { title: "Demo", locale: "fr" },
@@ -109,7 +109,12 @@ it("lets a token run queries, and nothing else", async () => {
   const query = vi.fn(() => Promise.resolve([{ n: 1 }]));
   const insert = vi.fn(() => Promise.resolve());
   const app = createApp({
-    writer: { insert, ping: () => Promise.resolve(true), query: () => Promise.resolve([]) },
+    writer: {
+      insert,
+      ping: () => Promise.resolve(true),
+      query: () => Promise.resolve([]),
+      run: () => Promise.resolve(),
+    },
     reader: { query: query as unknown as ClickHouse["query"] },
     keys: new Map(),
     config: { title: "Demo", locale: "fr" },
