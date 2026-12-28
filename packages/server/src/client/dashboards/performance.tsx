@@ -148,10 +148,10 @@ function Performance() {
           count: { label: messages.total },
           p50: {
             label: messages.median,
-            render: (m) => <Judged value={m.p50} count={m.count} write={format.count} />,
+            render: (m) => <Judged value={m.p50} count={m.count} write={format.score} />,
           },
-          p5: { label: "p5", render: (m) => <Judged value={m.p5} count={m.count} write={format.count} /> },
-          p95: { label: "p95", render: (m) => <Judged value={m.p95} count={m.count} write={format.count} /> },
+          p5: { label: "p5", render: (m) => <Judged value={m.p5} count={m.count} write={format.score} /> },
+          p95: { label: "p95", render: (m) => <Judged value={m.p95} count={m.count} write={format.score} /> },
         }}
       />
     </Grid>
