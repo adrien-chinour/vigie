@@ -14,8 +14,10 @@ import { MESSAGES, read } from "./messages.ts";
 import { Guard, Link } from "./parts.tsx";
 import type { Registry } from "./registry.ts";
 import { Session } from "./session.tsx";
+import { Shares, SharedContext } from "./share.ts";
 import { period, sql } from "./sql.ts";
 import { TooltipProvider } from "./ui/tooltip.tsx";
+import { WidgetButton } from "./widgets.tsx";
 
 const YEAR = 365 * 86_400_000;
 
@@ -98,6 +100,7 @@ function Page({
   const { messages, view, link } = useVigie();
   const seen = useSeen();
   const { project } = view;
+  const [shares] = useState(() => new Shares());
   const envs = [...new Set([...seen.filter((p) => p.project === project).map((p) => p.env), view.env])];
   const releases = useRows(
     project && !view.session
@@ -140,6 +143,7 @@ function Page({
               />
             )}
             <PeriodChoice />
+            {dashboard && <WidgetButton shares={shares} title={title ?? ""} />}
           </div>
         )}
         {/* Each place appears on its own: the one before leaves at once, not to make one wait. */}
@@ -149,7 +153,7 @@ function Page({
           animate={{ opacity: 1 }}
           transition={{ duration: 0.25 }}
         >
-          {children}
+          <SharedContext value={shares}>{children}</SharedContext>
         </motion.div>
       </main>
     </>

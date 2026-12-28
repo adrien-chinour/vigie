@@ -94,6 +94,22 @@ const en = {
   serious: "Warnings and errors",
   others: "Others",
   noLog: "No log over this period.",
+  widget: "Phone widget",
+  widgetIntro:
+    "Claude makes a widget for your phone from these figures. Pick what it shows, with the period and the choices on screen.",
+  widgetPublic:
+    "Whoever has the address reads these figures, without a password. You can delete it at any time.",
+  widgetNone: "Nothing on this page can go in a widget.",
+  widgetMake: "Create the address",
+  widgetScan: "Scan to go on with your phone",
+  widgetPrompt: "Message for Claude",
+  widgetLocal: "Claude only reads https addresses: open Vigie at its public address first.",
+  widgetMine: "Widgets already created",
+  widgetShow: "Show",
+  copy: "Copy",
+  copied: "Copied",
+  remove: "Delete",
+  back: "Back",
 };
 export type Messages = typeof en;
 
@@ -191,6 +207,22 @@ const fr: Messages = {
   serious: "Alertes et erreurs",
   others: "Autres",
   noLog: "Aucun log sur la période.",
+  widget: "Widget pour téléphone",
+  widgetIntro:
+    "Claude fabrique un widget pour ton téléphone avec ces chiffres. Choisis ce qu’il montre ; la période et les choix à l’écran sont gardés.",
+  widgetPublic:
+    "Quiconque a l’adresse lit ces chiffres, sans mot de passe. Tu peux la supprimer à tout moment.",
+  widgetNone: "Rien sur cette page ne peut aller dans un widget.",
+  widgetMake: "Créer l’adresse",
+  widgetScan: "Scanne pour continuer sur ton téléphone",
+  widgetPrompt: "Message pour Claude",
+  widgetLocal: "Claude ne lit que les adresses en https : ouvre d’abord Vigie à son adresse publique.",
+  widgetMine: "Widgets déjà créés",
+  widgetShow: "Afficher",
+  copy: "Copier",
+  copied: "Copié",
+  remove: "Supprimer",
+  back: "Retour",
 };
 
 export const MESSAGES: Record<Locale, Messages> = { en, fr };

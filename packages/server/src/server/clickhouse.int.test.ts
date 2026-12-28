@@ -368,3 +368,35 @@ it.each([
 ])("refuses the reader: %s", async (sql) => {
   await expect(reader.query(sql)).rejects.toThrow(/privileges|readonly/i);
 });
+
+it("keeps a widget, reads it through its address, then forgets it", async () => {
+  const headers = { Authorization: `Basic ${btoa("a:b")}`, "Content-Type": "application/json" };
+  const scope = { project: "demo", env: "prod", release: "", since: 1, until: 2, step: 3600 };
+  const { sql: text, params } = compile(sql`SELECT count() AS n FROM signals WHERE ${filters}`, scope);
+  const spec = {
+    title: 'It\'s \\ "one"\n',
+    project: "demo",
+    period: "24h",
+    path: "/p/demo",
+    panels: [{ title: "All", kind: "value", sql: text, params, columns: { n: "number" } }],
+  };
+  const res = await app.request("/api/widgets", { method: "POST", headers, body: JSON.stringify(spec) });
+  const { id } = (await res.json()) as { id: string };
+  // Another server, which has only the database to know it.
+  const other = createApp({
+    writer,
+    reader,
+    keys: new Map(),
+    config: { title: "Vigie", locale: "en" },
+    admin: { user: "a", password: "b" },
+  });
+  const data = (await (await other.request(`/w/${id}/data`)).json()) as {
+    title: string;
+    panels: { value: number }[];
+  };
+  expect(data.title).toBe(spec.title);
+  expect(data.panels[0]!.value).toBeGreaterThan(0);
+  await expect(reader.query("SELECT * FROM widgets")).rejects.toThrow(/privileges/);
+  await other.request(`/api/widgets/${id}`, { method: "DELETE", headers });
+  expect(await writer.query("SELECT id FROM widgets")).toEqual([]);
+});

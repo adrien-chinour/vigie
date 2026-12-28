@@ -57,7 +57,7 @@ it("says which lines it refuses, and why, without losing the others", () => {
 
 const appWith = (insert: () => Promise<void>) =>
   createApp({
-    writer: { insert, ping: async () => true, query: async () => [] },
+    writer: { insert, ping: async () => true, query: async () => [], run: async () => {} },
     reader: { query: async () => [] },
     keys: new Map(),
     config: { title: "Vigie", locale: "en" },

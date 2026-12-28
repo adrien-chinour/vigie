@@ -379,6 +379,22 @@ commande encadre les valeurs reçues d'une marque tirée au hasard, les annonce 
 caractères de contrôle, qui pourraient effacer ou masquer du texte dans un terminal. C'est une atténuation, pas une garantie : un
 agent qui lit Vigie ne doit rien exécuter sur la foi de son contenu.
 
+### Widgets de téléphone
+
+**Décidé** : un tableau de bord donne à Claude de quoi fabriquer un widget pour l'écran d'accueil. Le bouton de la barre du
+haut propose les panneaux affichés, puis crée une adresse publique, `/w/<uuid>`, montrée en QR code. Le téléphone y trouve
+le message à coller dans Claude. L'application Claude n'offre aucun lien qui remplit une conversation : il faut coller.
+
+- Un widget se rafraîchit seul et ne garde pas de mot de passe : l'adresse est le secret. `GET /w/<uuid>/data` rend les
+  chiffres en JSON. Elle se supprime depuis le même bouton.
+- Les requêtes sont figées à la création, avec le projet, la version et les choix à l'écran. Seule l'heure avance : la
+  requête compilée nomme ses bornes `since` et `until`. Une requête qui a pris l'heure comme valeur n'est pas proposée.
+- L'adresse ne reçoit aucun paramètre et passe par le compte de lecture. Un widget interroge la base une fois par minute au
+  plus, avec 8 panneaux et 100 lignes par panneau. Il y a 50 widgets au plus.
+- Les listes de lignes ne sont pas cochées d'avance, et `Logs` n'est jamais proposé : il raconte ce qu'une personne a fait.
+- Le message ne contient aucune valeur reçue d'un navigateur dans son exemple : elles sont inventées. Un titre y est
+  cité, sur une ligne.
+
 ## 8. Sécurité
 
 - Une clé d'écriture par projet et par environnement (commande `key` de l'image) ; seule son empreinte est donnée à Vigie,
@@ -386,6 +402,7 @@ agent qui lit Vigie ne doit rien exécuter sur la foi de son contenu.
 - Dix mauvais mots de passe en 10 min bloquent l'adresse jusqu'à la fin de la fenêtre.
 - Tableau de bord et API de lecture derrière une authentification HTTP Basic, jeton séparé pour la commande, limité aux
   requêtes. Sans identifiants ni jeton configurés, ces routes répondent `404`.
+- Les adresses de widgets (section 7) s'ouvrent sans mot de passe ; seul un compte des tableaux de bord en crée et en supprime.
 - ClickHouse n'est joignable que sur le réseau interne de l'hébergement.
 - Tout texte reçu s'affiche comme du texte.
 

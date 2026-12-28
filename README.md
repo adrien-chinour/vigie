@@ -71,6 +71,12 @@ export default defineDashboard({
 - `@vigie/dashboards/ui` donne les composants [shadcn/ui](https://ui.shadcn.com) de Vigie, graphiques compris
   (`ChartContainer`, à garnir avec `recharts`).
 
+### Un widget sur votre téléphone
+
+Le bouton au téléphone, en haut d'un tableau de bord, crée une adresse publique qui ne donne que les chiffres choisis. Scannez
+le QR code, copiez le message, collez-le dans l'application Claude : elle fabrique le widget. Vigie doit être en https. Le
+même bouton supprime l'adresse.
+
 ## Le SDK
 
 `npm i vigie`, puis ([détail](packages/sdk/README.md)) :

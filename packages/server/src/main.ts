@@ -167,7 +167,7 @@ async function dev(): Promise<void> {
         configureServer({ middlewares }) {
           middlewares.use((req, res, next) => {
             // These have their own doors: a password, a token or a key.
-            const open = /^\/(?:ingest|api)\//.test(req.url ?? "");
+            const open = /^\/(?:ingest|api|w)\//.test(req.url ?? "");
             if (own || open || req.headers.authorization === signedIn) return next();
             res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Vigie"' }).end();
           });
@@ -185,6 +185,8 @@ async function dev(): Promise<void> {
         // On one's own machine the password is given for us.
         "/api": own ? { target, headers: { Authorization: signedIn } } : target,
         "/ingest": target,
+        // Under the address asked for: the page gives it to Claude.
+        "/w/": { target },
       },
     },
   });

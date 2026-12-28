@@ -1,13 +1,9 @@
 import { useSyncExternalStore } from "react";
+import type { Period } from "../widget.ts";
+import { PERIODS } from "../widget.ts";
 
-export const PERIODS = {
-  "1h": { ms: 3_600_000, step: 120 },
-  "24h": { ms: 86_400_000, step: 3_600 },
-  "7d": { ms: 7 * 86_400_000, step: 21_600 },
-  "30d": { ms: 30 * 86_400_000, step: 86_400 },
-  "90d": { ms: 90 * 86_400_000, step: 3 * 86_400 },
-} as const;
-export type Period = keyof typeof PERIODS;
+export type { Period } from "../widget.ts";
+export { PERIODS } from "../widget.ts";
 
 /** The whole state of the screen is in the address: a view is shared by its link. */
 export interface View {

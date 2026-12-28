@@ -8,6 +8,8 @@ import type { Result } from "./context.ts";
 import { useScopedQuery, useVigie } from "./context.ts";
 import { slices, toCsv } from "./format.ts";
 import { Guard, Rows } from "./parts.tsx";
+import type { Shared } from "./share.ts";
+import { useShared } from "./share.ts";
 import type { SignalRow } from "./signals.tsx";
 import { SignalList } from "./signals.tsx";
 import type { Sql } from "./sql.ts";
@@ -56,9 +58,22 @@ export interface PanelProps<Row> extends PanelBase {
 }
 
 /** A frame around the rows of a query: waiting, failure, enlarged view, query and export. */
-export function Panel<Row>({ query, empty, small, children, ...frame }: PanelProps<Row>) {
+export const Panel = <Row,>(panel: PanelProps<Row>): ReactNode => (
+  <Shown {...panel} shared={{ kind: "rows" }} />
+);
+
+/** `shared`: how a widget may show the same rows; not at all without it. */
+function Shown<Row>({
+  query,
+  empty,
+  small,
+  shared,
+  children,
+  ...frame
+}: PanelProps<Row> & { shared?: Shared | undefined }) {
   const { scope } = useVigie();
   const result = useScopedQuery(query, scope);
+  useShared(frame.title, query, result.rows, shared);
   const body = (
     <Rows result={result} empty={empty} small={small}>
       {children}
@@ -170,6 +185,9 @@ function Details<Row>({ title, result, body }: { title: ReactNode; result: Resul
 
 /** How a figure is written. */
 export type Unit = "count" | "percent" | "duration" | ((value: number) => string);
+/** The same, for a widget: a function cannot travel, so it is shown at work. */
+const sharedUnit = (unit: Unit = "count"): Pick<Shared, "unit" | "write"> =>
+  typeof unit === "function" ? { write: unit } : { unit };
 function useUnit(unit: Unit = "count"): (value: number) => string {
   const { format } = useVigie();
   return typeof unit === "function" ? unit : format[unit];
@@ -199,7 +217,7 @@ export function Stat<Row extends object>({
 }) {
   const write = useUnit(unit);
   return (
-    <Panel {...panel} query={query} small>
+    <Shown {...panel} shared={{ kind: "value", ...sharedUnit(unit), name: label }} query={query} small>
       {(rows) => {
         const value: unknown = Object.values(rows[0]!)[0];
         const figure = typeof value === "number";
@@ -219,7 +237,7 @@ export function Stat<Row extends object>({
           </div>
         );
       }}
-    </Panel>
+    </Shown>
   );
 }
 
@@ -282,7 +300,10 @@ export function TimeSeries<Row extends { t: number }>({
   const write = useUnit(unit);
   const label = useTimeLabel();
   return (
-    <Panel {...panel}>
+    <Shown
+      {...panel}
+      shared={{ kind: "series", ...sharedUnit(unit), labels, none: kind === "line" ? null : 0 }}
+    >
       {(rows) => {
         const names = Object.keys(rows[0]!).filter((c) => c !== "t");
         if (names.length > SERIES.length) throw new Error(`TimeSeries: ${SERIES.length} measures at most`);
@@ -302,7 +323,7 @@ export function TimeSeries<Row extends { t: number }>({
           />
         );
       }}
-    </Panel>
+    </Shown>
   );
 }
 
@@ -326,7 +347,7 @@ export function Histogram<Row extends object>({
   const { format } = useVigie();
   const write = useUnit(unit);
   return (
-    <Panel {...panel}>
+    <Shown {...panel} shared={{ kind: "rows", ...sharedUnit(unit) }}>
       {(rows) => (
         <TimeChart
           points={scaleOf(rows.map((row) => Object.values(row) as [number, number]))}
@@ -339,7 +360,7 @@ export function Histogram<Row extends object>({
           {...(height ? { height } : {})}
         />
       )}
-    </Panel>
+    </Shown>
   );
 }
 
@@ -402,7 +423,7 @@ export function BarList<Row extends object>({
   }) {
   const write = useUnit(unit);
   return (
-    <Panel {...panel}>
+    <Shown {...panel} shared={{ kind: "names", ...sharedUnit(unit), name: label }}>
       {(rows) => (
         <List
           share={share}
@@ -410,7 +431,7 @@ export function BarList<Row extends object>({
           unit={write}
         />
       )}
-    </Panel>
+    </Shown>
   );
 }
 
@@ -418,14 +439,14 @@ export function BarList<Row extends object>({
 export function Funnel<Row extends object>({ unit, label, color, ...panel }: Drawn<Row> & Named) {
   const write = useUnit(unit);
   return (
-    <Panel {...panel}>
+    <Shown {...panel} shared={{ kind: "names", ...sharedUnit(unit), name: label }}>
       {(rows) => (
         <Steps
           items={items(rows, { ...(label ? { label } : {}), ...(color ? { color } : {}) })}
           unit={write}
         />
       )}
-    </Panel>
+    </Shown>
   );
 }
 
@@ -433,7 +454,7 @@ export function Funnel<Row extends object>({ unit, label, color, ...panel }: Dra
 export function Heatmap<Row extends object>({ unit, ...panel }: Drawn<Row> & { unit?: Unit }) {
   const write = useUnit(unit);
   return (
-    <Panel {...panel}>
+    <Shown {...panel} shared={{ kind: "rows", ...sharedUnit(unit) }}>
       {(rows) => (
         <Cells
           unit={write}
@@ -443,7 +464,7 @@ export function Heatmap<Row extends object>({ unit, ...panel }: Drawn<Row> & { u
           })}
         />
       )}
-    </Panel>
+    </Shown>
   );
 }
 
@@ -473,7 +494,7 @@ export function Table<Row extends object>({
     return typeof value === "string" ? value : JSON.stringify(value);
   };
   return (
-    <Panel {...panel}>
+    <Shown {...panel} shared={{ kind: "rows" }}>
       {(rows) => {
         const first = rows[0]! as Record<string, unknown>;
         const shown = Object.entries(
@@ -513,11 +534,11 @@ export function Table<Row extends object>({
           </>
         );
       }}
-    </Panel>
+    </Shown>
   );
 }
 
-/** Signals line by line. The query returns `signalColumns`, and links each line to its session. */
+/** Signals line by line, which no widget shows: they tell what one person did. The query returns `signalColumns`, and links each line to its session. */
 export function Logs(panel: Drawn<SignalRow>) {
-  return <Panel {...panel}>{(rows) => <SignalList rows={rows} />}</Panel>;
+  return <Shown {...panel}>{(rows) => <SignalList rows={rows} />}</Shown>;
 }

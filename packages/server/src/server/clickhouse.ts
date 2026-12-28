@@ -10,6 +10,9 @@ export interface ClickHouseOptions {
 export class ClickHouseError extends Error {}
 
 export type Value = string | number | boolean | readonly string[];
+export const isValue = (v: unknown): v is Value =>
+  ["string", "number", "boolean"].includes(typeof v) ||
+  (Array.isArray(v) && v.every((item) => typeof item === "string"));
 
 /** ClickHouse reads a parameter as a field of a TSV file: a string is escaped, an array quotes its own. */
 const parameter = (value: Value): string => {
@@ -20,6 +23,9 @@ const parameter = (value: Value): string => {
     );
   return typeof value === "object" ? `[${value.map(quote).join(",")}]` : String(value);
 };
+
+const named = (params: Record<string, Value>): Record<string, string> =>
+  Object.fromEntries(Object.entries(params).map(([k, v]) => [`param_${k}`, parameter(v)]));
 
 /** ClickHouse over its HTTP interface. */
 export class ClickHouse {
@@ -43,14 +49,13 @@ export class ClickHouse {
     return text;
   }
 
-  async run(sql: string): Promise<void> {
-    await this.call({}, sql);
+  async run(sql: string, params: Record<string, Value> = {}): Promise<void> {
+    await this.call(named(params), sql);
   }
 
   /** `params` fill the `{name:Type}` of the query: ClickHouse reads them as values, never as SQL. */
   async query<T>(sql: string, params: Record<string, Value> = {}): Promise<T[]> {
-    const named = Object.fromEntries(Object.entries(params).map(([k, v]) => [`param_${k}`, parameter(v)]));
-    const text = await this.call({ ...named, default_format: "JSON" }, sql);
+    const text = await this.call({ ...named(params), default_format: "JSON" }, sql);
     // A FORMAT written in the query wins over the default one.
     const { data } = (text.startsWith("{") ? JSON.parse(text) : {}) as { data?: T[] };
     if (!data) throw new ClickHouseError("the query must return rows, without a FORMAT of its own");
