@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "dev:db": "docker compose up -d --wait clickhouse",
-    "dev": "pnpm --dir instance dev",
-    "build": "pnpm --dir instance build",
-    "build:packages": "vp run --filter \"./packages/*\" build",
-    "key": "node packages/app/src/cli.ts key",
+    "dev": "cd example && node ../packages/server/src/main.ts dev",
+    "key": "node packages/server/src/main.ts key",
+    "vigie": "node packages/cli/src/main.ts",
+    "image": "docker build -t ghcr.io/adrien-chinour/vigie:latest .",
+    "binary": "cd packages/cli && vp pack && node scripts/binary.ts",
     "qa": "vp check --deny-warnings && vp test run",
     "test:integration": "vp test run --mode integration"
   },

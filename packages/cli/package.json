@@ -1,0 +1,19 @@
+{
+  "name": "@vigie/cli",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Asks a Vigie from a terminal.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vp pack",
+    "binary": "node scripts/binary.ts"
+  },
+  "devDependencies": {
+    "@vigie/server": "workspace:*",
+    "deno": "2.9.9",
+    "vigie": "workspace:*",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  }
+}
