@@ -6,40 +6,45 @@ une base ClickHouse, lus par des tableaux de bord **écrits en React**.
 Le modèle de Grafana (panneaux, variables, période commune), mais chaque tableau de bord est un composant versionné, qui peut
 afficher n'importe quoi. Spécification : [docs/SPEC.md](docs/SPEC.md).
 
-Rien n'est encore publié sur npm ni sur un registre Docker.
+## Trois produits
 
-## Contenu
+| | À quoi il sert | Où il se trouve |
+|---|---|---|
+| **Le serveur** | Reçoit les signaux, les garde, montre vos tableaux de bord | Image Docker `ghcr.io/adrien-chinour/vigie` |
+| **La commande `vigie`** | Interroge une instance depuis un terminal, pour vous et vos agents | Binaire autonome, dans les versions GitHub |
+| **Le SDK** | Envoie les signaux d'un projet JavaScript | Paquet npm `vigie` |
 
-- `packages/sdk` : `@adrien-chinour/vigie`, à mettre dans vos projets (navigateur et Node).
-- `packages/app` : `@adrien-chinour/vigie-app`, le collecteur, les tableaux de bord et la commande `vigie`.
-- `instance` : l'instance standard, d'où vient l'image Docker.
-- `docker/clickhouse` : la base, réglée pour 2 Go de mémoire.
+**Aucun des trois n'est encore publié.** D'ici là, `pnpm image` et `pnpm binary` les fabriquent depuis ce dépôt.
 
-## Essayer
+## Le serveur
+
+Copiez [`example/`](example), puis :
 
 ```sh
-vp install
-cp instance/.env.example instance/.env
-pnpm key shop dev         # VIGIE_KEY va au projet, l'autre ligne dans VIGIE_KEYS du .env
-pnpm dev:db               # ClickHouse, port 8124
-pnpm dev                  # http://localhost:3100
+cp .env.example .env      # changez les mots de passe
+docker compose up -d      # http://localhost:3100
+docker compose run --rm --no-deps vigie key shop prod   # VIGIE_KEY va au projet, l'autre ligne dans .env
 ```
 
-## Votre instance
+Les pages d'origine (événements, sessions, erreurs, logs) répondent dès le premier signal. `VIGIE_TITLE` et `VIGIE_LOCALE`
+(`en`, `fr`) règlent l'image sans rien écrire.
 
-Un dépôt à vous, qui dépend de Vigie :
+### Vos tableaux de bord
+
+Un dossier à côté du `compose.yaml`, sans rien à installer : l'image fournit React, les composants et le compilateur.
 
 ```
-package.json              @adrien-chinour/vigie-app, react, react-dom
-vigie.config.ts           titre, langue, thème
+vigie.config.ts            titre, langue, thème
 dashboards/shop/orders.tsx
-theme.css                 vos couleurs
+theme.css                  vos couleurs
+public/                    vos images
 ```
 
 ```tsx
-import { bucket, defineDashboard, filters, Grid, sql, Stat, TimeSeries } from "@adrien-chinour/vigie-app";
+import { bucket, defineDashboard, filters, Grid, sql, Stat, TimeSeries } from "@vigie/dashboards";
 
 const paid = sql<never>`FROM signals WHERE name = 'order_paid' AND ${filters}`;
+const perDay = sql<{ t: number; orders: number }>`SELECT ${bucket} AS t, count() AS orders ${paid} GROUP BY t`;
 
 export default defineDashboard({
   title: "Commandes",
@@ -47,23 +52,28 @@ export default defineDashboard({
   render: () => (
     <Grid cols={3}>
       <Stat title="Commandes" query={sql`SELECT count() AS orders ${paid}`} />
-      <TimeSeries title="Par jour" span={2} query={sql`SELECT ${bucket} AS t, count() AS orders ${paid} GROUP BY t`} />
+      <TimeSeries title="Par jour" span={2} query={perDay} />
     </Grid>
   ),
 });
 ```
 
-- `vigie dev` : tableaux de bord mis à jour pendant l'écriture. `vigie build` : tout ce qu'il faut pour tourner, dans `dist/`.
+- **Écrire** : `docker compose -f compose.yaml -f compose.dev.yaml up`. Chaque enregistrement se voit dans la page, et
+  `.vigie/` donne les types à l'éditeur.
+- **Mettre en ligne** : dans `compose.yaml`, `build: .` remplace `image:`. Le `Dockerfile` part de l'image et compile vos
+  pages ; une erreur arrête la construction, pas le serveur.
+- `react`, `react-dom` et `recharts` s'importent directement. Une autre bibliothèque demande un `package.json` à vous et son
+  installation dans le `Dockerfile`.
 - Un fichier apparaît seul dans le menu. `dashboards/events.tsx` remplacerait la page Événements d'origine.
 - `Panel` donne ses lignes à n'importe quel composant React ; `useVigie()` donne les liens, les formats et la période.
 - `history` remplace `filters` quand il faut voir au-delà de la période : qui est nouveau, qui revient.
 - `Stats` réunit des chiffres en un bandeau ; un `Stat` se compare seul à la période précédente.
-- `@adrien-chinour/vigie-app/ui` donne les composants [shadcn/ui](https://ui.shadcn.com) de Vigie, graphiques compris
-  (`ChartContainer`, à garnir avec `recharts` ajouté à votre dépôt).
+- `@vigie/dashboards/ui` donne les composants [shadcn/ui](https://ui.shadcn.com) de Vigie, graphiques compris
+  (`ChartContainer`, à garnir avec `recharts`).
 
-Sans page à vous, l'image standard suffit : `VIGIE_TITLE` et `VIGIE_LOCALE` (`en`, `fr`) la règlent.
+## Le SDK
 
-## Brancher un projet
+`npm i vigie`, puis ([détail](packages/sdk/README.md)) :
 
 1. Créer une clé, poser `VIGIE_URL` et `VIGIE_KEY` sur le serveur du projet.
 2. Serveur : une route `POST /api/vigie` qui appelle `vigie.relay(corps, adresse)` et répond le statut rendu.
@@ -71,27 +81,37 @@ Sans page à vous, l'image standard suffit : `VIGIE_TITLE` et `VIGIE_LOCALE` (`e
    appels à son propre serveur.
 4. Un réglage pour couper les statistiques.
 
-## Interroger depuis un terminal
-
-Pour vous, et pour les agents qui y travaillent :
+## La commande `vigie`
 
 ```sh
-vigie token                          # le jeton va à la commande, l'autre ligne dans VIGIE_TOKENS
-vigie login https://vigie.example    # colle le jeton ; gardé dans ~/.config/vigie/
+curl -fsSL https://raw.githubusercontent.com/adrien-chinour/vigie/main/install.sh | sh   # Linux, macOS
+docker compose run --rm --no-deps vigie token   # le jeton va à la commande, l'autre ligne dans .env
+vigie login https://vigie.example               # colle le jeton ; gardé dans ~/.config/vigie/
 vigie status
-vigie errors shop --new              # puis vigie error <empreinte>, vigie session <id>
+vigie errors shop --new                         # puis vigie error <empreinte>, vigie session <id>
 vigie help
 ```
 
-## Vérifier
+Rien à installer à côté. Pour Windows, prendre `vigie-win32-x64.exe` dans les versions GitHub.
+
+`vigie import <projet> <env> <fichier.jsonl>` envoie des signaux gardés ailleurs, avec leurs dates d'origine. Il demande le
+compte des tableaux de bord (`VIGIE_USER`, `VIGIE_PASSWORD`). Format : [docs/SPEC.md](docs/SPEC.md), section 5.
+
+## Travailler sur Vigie
+
+- `packages/server`, `packages/cli`, `packages/sdk` : un dossier par produit. `example/` : l'instance à copier.
+
+```sh
+vp install
+cp example/.env.example example/.env
+pnpm dev:db               # ClickHouse, port 8124
+pnpm dev                  # http://localhost:3100, avec les pages de example/
+pnpm vigie status         # la commande, depuis les sources
+```
 
 - `vp run qa` : format, lint, types et tests, sans Docker.
-- `pnpm test:integration` : le collecteur et chaque requête des tableaux de bord d'origine sur un vrai ClickHouse
-  (`pnpm dev:db` d'abord), dans une base `vigie_test` créée puis supprimée.
+- `pnpm test:integration` : le collecteur, chaque requête des tableaux de bord d'origine sur un vrai ClickHouse (dans une
+  base `vigie_test` créée puis supprimée), et la compilation d'un dossier de tableaux de bord.
+- Publier : [docs/PUBLIER.md](docs/PUBLIER.md).
 
 Licence MIT.
-
-## Reprendre un historique
-
-`vigie import <projet> <env> <fichier.jsonl>` envoie à `VIGIE_URL` des signaux gardés ailleurs, avec leurs dates d'origine.
-Format et règles : [docs/SPEC.md](docs/SPEC.md), section 5.

@@ -38,15 +38,19 @@ On y gagne :
 - aucune exception à ajouter aux politiques de sécurité (CSP), et moins de blocages par les bloqueurs de publicité ;
 - l'adresse IP du visiteur s'arrête au serveur du projet.
 
-### Paquets
+### Trois produits
 
-Monorepo pnpm, outillé par Vite+.
+**Décidé** : trois produits, chacun avec sa distribution. Monorepo pnpm, outillé par Vite+ ; les trois portent la même
+version.
 
-| Dossier | Rôle | Technique (proposé) |
-|---|---|---|
-| `packages/sdk` | `@adrien-chinour/vigie` : navigateur, Node, relais, protocole partagé avec le collecteur | TypeScript, sans dépendance |
-| `packages/app` | `@adrien-chinour/vigie-app` : collecteur, API de lecture, tableaux de bord, commandes `dev`, `build`, `key` | Node 24, Hono, React, Vite |
-| `instance` | Instance standard, d'où vient l'image Docker | — |
+| Produit | Dossier | Distribution | Technique (proposé) |
+|---|---|---|---|
+| Serveur : collecteur, API de lecture, tableaux de bord et leur compilateur | `packages/server` | Image Docker `ghcr.io/adrien-chinour/vigie` | Node 24, Hono, React, Vite |
+| Commande `vigie`, qui interroge une instance et ne contient aucun serveur | `packages/cli` | Binaires autonomes (Linux, macOS, Windows), `install.sh` | TypeScript, `deno compile` |
+| SDK : navigateur, Node, relais, protocole partagé avec le collecteur | `packages/sdk` | Paquet npm `vigie` | TypeScript, sans dépendance |
+
+`example/` est l'instance à copier : `compose.yaml`, `Dockerfile`, configuration et une page. Le binaire n'a que les droits
+dont il a besoin : réseau, fichiers, et sept variables d'environnement. Il ne peut lancer aucun programme.
 
 ## 3. Modèle de données
 
@@ -134,7 +138,7 @@ même modèle ; seules les requêtes et l'expiration changent.
 ### Usage
 
 ```ts
-import { createVigie, defineCatalog } from "@adrien-chinour/vigie";
+import { createVigie, defineCatalog } from "vigie";
 
 const catalog = defineCatalog({
   building_placed: {
@@ -159,7 +163,7 @@ vigie.metric("fps", 58);
 
 L'environnement ne se déclare pas : la clé d'écriture le donne.
 
-Côté serveur, `@adrien-chinour/vigie/node` ajoute les durées, les signaux d'une requête et le relais, sans dépendre d'un
+Côté serveur, `vigie/node` ajoute les durées, les signaux d'une requête et le relais, sans dépendre d'un
 framework :
 
 ```ts
@@ -243,7 +247,7 @@ rien si l'utilisateur a refusé les statistiques. Le serveur le reporte sur les 
 
 `vigie import <projet> <env> <fichier.jsonl>` envoie à une instance des signaux gardés ailleurs, avec leurs dates : une
 ligne JSON par signal, au format du protocole, plus `received_at` (ms), `release`, `source` et, s'ils existent, `device`,
-`session` et `subject`. La route `POST /api/import/<projet>/<env>` demande le mot de passe des tableaux de bord : une clé
+`session` et `subject`. La route `POST /api/import/<projet>/<env>` demande le compte des tableaux de bord (`VIGIE_USER` et `VIGIE_PASSWORD` pour la commande) : une clé
 d'écriture ne permet pas de choisir la date de réception.
 
 - Chaque ligne passe les contrôles du protocole ; une ligne refusée est signalée avec son numéro, les autres entrent.
@@ -300,7 +304,7 @@ export default defineDashboard({
 - **Remplacement** : un fichier du même nom qu'un tableau de bord d'origine (`home`, `events`, `sessions`, `errors`, `logs`) le remplace,
   partout ou pour un seul projet (`dashboards/shop/events.tsx`).
 - **Composants** : shadcn/ui, copié dans le dépôt, et Recharts pour les courbes. Une instance s'en sert par
-  `@adrien-chinour/vigie-app/ui`, sans garantie de stabilité.
+  `@vigie/dashboards/ui`, sans garantie de stabilité.
 - **Panneaux** : `Stat`, `Stats`, `TimeSeries`, `BarList`, `Histogram`, `Table`, `Funnel`, `Heatmap`, `Logs`, et `Panel` qui donne les lignes à
   n'importe quel composant. Chacun gère l'attente, l'échec, l'agrandissement, la requête lisible et l'export CSV.
 - **Requêtes** : à côté du panneau, avec `sql`. Une valeur insérée part toujours à part, comme paramètre ClickHouse.
@@ -314,10 +318,20 @@ de se servir du mot de passe retenu par le navigateur.
 
 ### Produit et instance
 
-Une instance est un petit dépôt qui dépend de Vigie : `vigie.config.ts` (titre, langue, thème), `dashboards/`, `theme.css`,
-`public/`. `vigie dev` montre les changements en direct ; `vigie build` écrit dans `dist/` tout ce qu'il faut pour tourner,
-sans rien à installer (`node dist/server.js`). Le dossier `instance/` de ce dépôt est l'instance standard : aucune page
-propre, réglée par `VIGIE_TITLE` et `VIGIE_LOCALE` (`en` ou `fr`), dont l'image Docker est tirée.
+Une instance est un dossier : `vigie.config.ts` (titre, langue, thème), `dashboards/`, `theme.css`, `public/`. Elle n'installe
+rien : l'image fournit `@vigie/dashboards`, `@vigie/dashboards/ui`, `@vigie/dashboards/config`, `react`, `react-dom` et
+`recharts`, et compile les pages elle-même. Ces noms n'existent pas sur npm. La commande de l'image :
+
+| Commande | Effet |
+|---|---|
+| `serve` (par défaut) | Lance ce qui a été compilé, ou l'instance standard si le dossier est vide |
+| `dev` | Montre les changements en direct ; le dossier est monté sur `/instance` |
+| `build` | Écrit `dist/`, dans un `Dockerfile` qui part de l'image. Une erreur arrête la construction |
+| `types` | Écrit `.vigie/tsconfig.json` et les types, pour l'éditeur (`dev` et `build` le font aussi) |
+| `key`, `token` | Crée une clé d'écriture, un jeton de lecture |
+
+Le serveur ne compile jamais à son démarrage : des pages non compilées sont une erreur, dite au lancement. Sans page à soi,
+`VIGIE_TITLE` et `VIGIE_LOCALE` (`en` ou `fr`) règlent l'image.
 
 ### Pages communes à tous les projets
 
@@ -336,7 +350,7 @@ Accueil, Événements, Sessions, le déroulé d'une session, Erreurs et Logs exi
 
 ## 7. Accès des agents
 
-La commande `vigie` appelle l'API de lecture. Elle pose les mêmes questions que les pages (`src/questions.ts`) : un chiffre
+La commande `vigie` appelle l'API de lecture. Elle pose les mêmes questions que les pages (`packages/server/src/questions.ts`) : un chiffre
 est le même partout.
 
 | Commande | Résultat |
@@ -352,7 +366,7 @@ est le même partout.
 
 Options communes : `--since 7d`, `--env`, `--release`, et `--json` pour l'exploitation.
 
-`vigie token` crée un jeton, dont seule l'empreinte est donnée à Vigie dans `VIGIE_TOKENS` ; il ne permet que de lancer des
+La commande `token` de l'image crée un jeton, dont seule l'empreinte est donnée à Vigie dans `VIGIE_TOKENS` ; il ne permet que de lancer des
 requêtes en lecture. `vigie login <url>` le lit sur l'entrée standard et le garde dans `~/.config/vigie/config.json`, lisible
 par son seul propriétaire ; il n'est envoyé qu'à cette adresse. `VIGIE_URL` et `VIGIE_TOKEN` le remplacent.
 
@@ -367,7 +381,7 @@ agent qui lit Vigie ne doit rien exécuter sur la foi de son contenu.
 
 ## 8. Sécurité
 
-- Une clé d'écriture par projet et par environnement (`vigie key <projet> <env>`) ; seule son empreinte est donnée à Vigie,
+- Une clé d'écriture par projet et par environnement (commande `key` de l'image) ; seule son empreinte est donnée à Vigie,
   dans `VIGIE_KEYS`. Retirer la ligne révoque la clé.
 - Dix mauvais mots de passe en 10 min bloquent l'adresse jusqu'à la fin de la fenêtre.
 - Tableau de bord et API de lecture derrière une authentification HTTP Basic, jeton séparé pour la commande, limité aux
@@ -415,8 +429,8 @@ Quatre surfaces sont publiques. Une rupture de l'une d'elles change la version m
 
 1. Le protocole du collecteur, versionné aussi dans son URL (`/ingest/v1`).
 2. Les colonnes de `signals`, dont dépendent les requêtes des instances.
-3. Les exports de `@adrien-chinour/vigie-app` (`src/client/index.ts`).
-4. Le format de `vigie.config.ts` et les variables d'environnement.
+3. Les exports de `@vigie/dashboards` (`packages/server/src/client/index.ts`).
+4. Le format de `vigie.config.ts`, les variables d'environnement et les commandes de l'image.
 
 Une instance qui doit modifier le cœur révèle un point d'extension manquant : on ajoute ce point, on ne copie pas le code.
 
@@ -424,4 +438,4 @@ Une instance qui doit modifier le cœur révèle un point d'extension manquant :
 
 - Sauvegarde et restauration documentées.
 - Catalogue décrit des événements, pages Audience, Performances et Explorateur.
-- Publication des paquets sur npm et de l'image standard.
+- Première publication des trois produits ([PUBLIER.md](PUBLIER.md)).

@@ -1,5 +1,4 @@
 packages:
-  - instance
   - packages/*
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
@@ -9,6 +8,8 @@ overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
 allowBuilds:
+  # Its own launcher finds the binary.
+  deno: false
   esbuild: false
 minimumReleaseAgeExclude:
   - "@radix-ui/react-accessible-icon@1.2.7"

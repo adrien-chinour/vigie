@@ -1,0 +1,4 @@
+{
+  "extends": "./.vigie/tsconfig.json",
+  "include": ["dashboards", "vigie.config.ts"]
+}

@@ -1,0 +1,57 @@
+# Vigie and its database. Copy .env.example to .env, then: docker compose up -d
+services:
+  vigie:
+    image: ghcr.io/adrien-chinour/vigie:latest
+    # With dashboards of your own, replace the line above by: build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:${PORT:-3100}:3000"]
+    environment:
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: vigie
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_READER_PASSWORD: ${CLICKHOUSE_READER_PASSWORD:?}
+      ADMIN_USER: ${ADMIN_USER:?}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      VIGIE_KEYS: ${VIGIE_KEYS:-}
+      VIGIE_TOKENS: ${VIGIE_TOKENS:-}
+    mem_limit: 512m
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.12.9.19
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: vigie
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    configs:
+      - source: small-server
+        target: /etc/clickhouse-server/config.d/small-server.xml
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "-q", "SELECT 1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+    mem_limit: 2g
+    volumes: ["clickhouse:/var/lib/clickhouse"]
+volumes:
+  clickhouse:
+configs:
+  # Held to a small server.
+  small-server:
+    content: |
+      <clickhouse>
+          <max_server_memory_usage>1500000000</max_server_memory_usage>
+          <mark_cache_size>134217728</mark_cache_size>
+          <uncompressed_cache_size>0</uncompressed_cache_size>
+          <!-- Its own logs would grow faster than the data. -->
+          <query_log><ttl>event_date + INTERVAL 7 DAY</ttl></query_log>
+          <part_log><ttl>event_date + INTERVAL 7 DAY</ttl></part_log>
+          <query_thread_log remove="1"/>
+          <trace_log remove="1"/>
+          <text_log remove="1"/>
+          <metric_log remove="1"/>
+          <asynchronous_metric_log remove="1"/>
+          <processors_profile_log remove="1"/>
+      </clickhouse>
