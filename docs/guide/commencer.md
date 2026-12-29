@@ -117,12 +117,11 @@ relancez `docker compose up -d`.
 
 ## La suite
 
-- **Brancher votre application.** Dans un navigateur, le SDK relève seul les visites, les erreurs et les temps de chargement.
-  Il passe par votre serveur, qui garde la clé : voir [le SDK](https://github.com/adrien-chinour/vigie/blob/main/packages/sdk/README.md).
-- **Écrire un tableau de bord** en React et SQL : voir
-  [vos tableaux de bord](https://github.com/adrien-chinour/vigie#vos-tableaux-de-bord).
-- **Interroger depuis un terminal**, vous ou un agent : voir
-  [la commande `vigie`](https://github.com/adrien-chinour/vigie#la-commande-vigie).
+- **Comprendre** par où passent les signaux : [Architecture](architecture.md).
+- **Brancher votre application.** [Dans un navigateur](sdk-navigateur.md), le SDK relève seul les visites, les erreurs et les
+  temps de chargement. Il passe par [votre serveur](sdk-node.md), qui garde la clé.
+- **[Écrire un tableau de bord](tableaux-de-bord.md)** en React et SQL.
+- **Interroger depuis un terminal**, vous ou un agent, avec [la commande `vigie`](commande.md).
 
-Avant d'ouvrir Vigie à d'autres que vous, mettez-la derrière du HTTPS : le compte d'administration passe en clair sinon.
+Avant d'ouvrir Vigie à d'autres que vous, mettez-la [derrière du HTTPS](exploiter.md#mettre-en-ligne-en-https) : le compte d'administration passe en clair sinon.
 Pour tout arrêter, `docker compose down` ; vos données restent, sauf si vous ajoutez `--volumes`.

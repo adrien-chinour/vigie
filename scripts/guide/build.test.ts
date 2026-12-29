@@ -26,6 +26,13 @@ it("keeps code as written, reachable with a keyboard", () => {
   );
 });
 
+it("lets a wide table scroll by itself, with a keyboard too", () => {
+  const html = site("# A\n\nx\n\n| Nom | Rôle |\n|---|---|\n| `a` | b |\n").get("index.html")!;
+  expect(html).toMatch(
+    /<div class="table" tabindex="0"><table>[^]*<td><code>a<\/code><\/td>[^]*<\/table>\s*<\/div>/,
+  );
+});
+
 it("links the pages as they are published, and refuses a link to nothing", () => {
   const to = (link: string) => () => site(`# A\n\n[b](${link})\n`);
   expect(to("second.md#deep-part")().get("index.html")).toContain('<a href="second.html#deep-part">b</a>');

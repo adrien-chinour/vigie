@@ -2,10 +2,21 @@
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Tokens } from "marked";
-import { Marked } from "marked";
+import { Marked, Renderer } from "marked";
 
 /** In the order of the menu. The first one is what /docs/ opens. */
-export const PAGES = ["commencer"] as const;
+export const PAGES = [
+  "commencer",
+  "architecture",
+  "sdk-navigateur",
+  "sdk-node",
+  "tableaux-de-bord",
+  "interroger",
+  "commande",
+  "widgets",
+  "exploiter",
+  "vie-privee",
+] as const;
 
 const SOURCE = join(import.meta.dirname, "../../docs/guide");
 const REPOSITORY = "https://github.com/adrien-chinour/vigie";
@@ -77,8 +88,11 @@ function body(page: Page, pages: Page[]): string {
         const id = depth === 2 ? ` id="${idOf(plain(text))}"` : "";
         return `<h${depth}${id}>${this.parser.parseInline(tokens)}</h${depth}>\n`;
       },
-      // It may scroll sideways: a keyboard has to reach it.
+      // Code and tables may scroll sideways: a keyboard has to reach them.
       code: ({ text }) => `<pre class="mono" tabindex="0"><code>${escape(text)}\n</code></pre>\n`,
+      table(token) {
+        return `<div class="table" tabindex="0">${Renderer.prototype.table.call(this, token)}</div>\n`;
+      },
       link({ href, tokens }) {
         return `<a href="${escape(address(href))}">${this.parser.parseInline(tokens)}</a>`;
       },
