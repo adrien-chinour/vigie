@@ -43,6 +43,8 @@ export function watchVitals(report: (name: string, value: number) => void): () =
     options = {},
   ): PerformanceObserver | null => {
     try {
+      // Some browsers say nothing of a type they do not know.
+      if (!PerformanceObserver.supportedEntryTypes.includes(type)) return null;
       const observer = new PerformanceObserver((list) => list.getEntries().forEach(read));
       observer.observe({ type, buffered: true, ...options });
       return observer;
@@ -63,6 +65,8 @@ export function watchVitals(report: (name: string, value: number) => void): () =
       { durationThreshold: 40 },
     ),
   ];
+  // No shift is a measure too: without it, only the pages that moved would count.
+  if (observers[1]) cls ??= 0;
   let done = false;
   return () => {
     if (done) return;
