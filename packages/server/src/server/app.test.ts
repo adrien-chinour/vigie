@@ -54,6 +54,28 @@ it("refuses an unknown key, a malformed batch and a large one", async () => {
   expect(insert).not.toHaveBeenCalled();
 });
 
+it.each(["/ingest/v1", "/ingest/v1/maps?release=1.0.0&file=a.js"])(
+  "refuses an unknown key on %s without reading what comes with it",
+  async (path) => {
+    const { app } = setup();
+    const read = vi.fn((body: ReadableStreamDefaultController<Uint8Array>) => {
+      body.enqueue(new Uint8Array(1024));
+      if (read.mock.calls.length === 10) body.close();
+    });
+    const post = (headers: Record<string, string>) =>
+      app.request(path, {
+        method: "POST",
+        // Without a length, only reading the body tells its size.
+        headers: { "Transfer-Encoding": "chunked", ...headers },
+        body: new ReadableStream({ pull: read }, { highWaterMark: 0 }),
+        duplex: "half",
+      } as RequestInit);
+    expect((await post({})).status).toBe(401);
+    expect((await post({ Authorization: "Bearer wrong" })).status).toBe(401);
+    expect(read).not.toHaveBeenCalled();
+  },
+);
+
 it("asks to try again when the database does not answer", async () => {
   const { insert, ingest } = setup();
   insert.mockRejectedValueOnce(new Error("down"));
