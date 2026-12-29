@@ -97,7 +97,8 @@ export class Core {
   private queue: Signal[] = [];
   /** Batches already built: sent again as they are, so that the database recognises a copy. */
   private batches: Batch[] = [];
-  private sending = false;
+  /** The last sending asked for, while it runs. False once settled: the server does not answer. */
+  private sending: Promise<boolean> | undefined;
   private soon = false;
   private errors = { since: 0, all: 0, same: new Map<string, number>() };
   private readonly options: Options;
@@ -214,8 +215,25 @@ export class Core {
     return true;
   }
 
+  /** Sends what waits, one batch after the other. False at the first failure, where it stops. */
+  private async drain(): Promise<boolean> {
+    try {
+      if (this.enabled) this.build();
+      for (const batch of this.batches) {
+        // The user may refuse while a batch travels: those that follow must not leave.
+        if (!this.enabled) break;
+        if (this.batches.includes(batch) && !(await this.deliver(batch, false))) return false;
+      }
+      if (!this.enabled) this.clear();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
-   * Sends what waits, one batch after the other, and stops at the first failure. `closing`: the page is going away,
+   * Resolves once what waited is sent, or could not be. A call made during another takes its turn after it, and gives
+   * up with it: when the server is down, nobody waits for more than one request. `closing`: the page is going away,
    * so every request leaves at once; one already on its way leaves again, and the database drops the copy.
    */
   async flush(closing = false): Promise<void> {
@@ -226,19 +244,10 @@ export class Core {
         await Promise.all(this.batches.map((b) => this.deliver(b, true)));
         return;
       }
-      if (this.sending) return;
-      this.sending = true;
-      try {
-        this.build();
-        for (const batch of this.batches) {
-          // The user may refuse while a batch travels: those that follow must not leave.
-          if (!this.enabled) return this.clear();
-          if (!this.batches.includes(batch)) continue;
-          if (!(await this.deliver(batch, false))) break;
-        }
-      } finally {
-        this.sending = false;
-      }
+      const turn = this.sending?.then((ok) => ok && this.drain()) ?? this.drain();
+      this.sending = turn;
+      await turn;
+      if (this.sending === turn) this.sending = undefined;
     } catch {
       // Never the application's problem.
     }

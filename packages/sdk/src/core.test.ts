@@ -270,3 +270,44 @@ it("forgets what was refused, even accepted again before the next batch", async 
   await flush;
   expect(bodies).toHaveLength(1);
 });
+
+it("waits for the sending under way, then sends what came since", async () => {
+  const { core, names, answers, turn } = slowly();
+  core.add("event", "first");
+  void core.flush();
+  core.add("event", "second");
+  let done = false;
+  const last = core.flush().then(() => (done = true));
+  await turn();
+  expect([names(), done]).toEqual([[["first"]], false]);
+  answers[0]!(true);
+  await turn();
+  expect([names(), done]).toEqual([[["first"], ["second"]], false]);
+  answers[1]!(true);
+  await last;
+  expect(core.pending).toBe(0);
+});
+
+it("sends a batch once, however many ask for it at the same time", async () => {
+  const { core, names, answers } = slowly();
+  core.add("event", "first");
+  const all = Promise.all([core.flush(), core.flush(), core.flush()]);
+  answers[0]!(true);
+  await all;
+  expect(names()).toEqual([["first"]]);
+});
+
+it("tries once for all those who wait while the server is down, and again at the next call", async () => {
+  const { core, names, answers, turn } = slowly();
+  core.add("event", "first");
+  const all = Promise.all([core.flush(), core.flush(), core.flush()]);
+  answers[0]!(false);
+  await all;
+  expect(names()).toEqual([["first"]]);
+  const again = core.flush();
+  await turn();
+  answers[1]!(true);
+  await again;
+  expect(names()).toEqual([["first"], ["first"]]);
+  expect(core.pending).toBe(0);
+});
