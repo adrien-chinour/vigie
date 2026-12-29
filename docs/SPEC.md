@@ -258,6 +258,8 @@ d'écriture ne permet pas de choisir la date de réception.
 - L'import refuse une période qui contient déjà des signaux. Après une coupure, `--resume` renvoie le fichier : les
   morceaux déjà reçus sont écartés, tant qu'il n'y a pas eu 1 000 insertions entre-temps.
 - Les durées de conservation comptent depuis la date d'origine : une métrique de plus de 90 jours sera effacée.
+- `scripts/umami/export.sql` écrit ce fichier depuis une base Umami (PostgreSQL), sans pays, ville, titre de page ni identifiant donné
+  par l'application.
 
 ### Relais
 

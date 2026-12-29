@@ -66,6 +66,11 @@ it("asks first whether that time is empty, and stops when it is not", async () =
   expect(asked.map((a) => a.path)).toEqual(["/api/import/shop/prod"]);
 });
 
+it("reads the dates of a file written with spaces, as PostgreSQL does", async () => {
+  held = 1;
+  await expect(run(['{"received_at" : 3000, "t" : 3000}'])).rejects.toThrow(/already holds 1 signals/);
+});
+
 it("numbers the refused lines as in the file, whatever the piece", async () => {
   refused = [{ line: 1, reason: "no name" }];
   const { refused: count, said } = await run(Array.from({ length: 5001 }, () => line(1000)));

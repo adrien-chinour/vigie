@@ -45,7 +45,7 @@ export async function importFile(options: ImportOptions): Promise<number> {
   let first = Infinity;
   let last = 0;
   for await (const line of linesOf(file)) {
-    const [, at] = /"received_at":\s*(\d+)/.exec(line) ?? [];
+    const [, at] = /"received_at"\s*:\s*(\d+)/.exec(line) ?? [];
     if (!at) continue;
     first = Math.min(first, Number(at));
     last = Math.max(last, Number(at));
