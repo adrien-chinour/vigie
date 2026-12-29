@@ -19,6 +19,6 @@ export default defineConfig(({ mode }) => ({
     include:
       mode === "integration"
         ? ["packages/*/src/**/*.int.test.ts"]
-        : ["packages/*/src/**/!(*.int).test.{ts,tsx}"],
+        : ["packages/*/src/**/!(*.int).test.{ts,tsx}", "scripts/**/*.test.ts"],
   },
 }));
