@@ -20,7 +20,7 @@
         <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
       </header>
       <div class="guide">
-        <nav class="menu" aria-label="Pages"><ul><li><a href="./" aria-current="page">Commencer</a></li></ul></nav>
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./" aria-current="page">Commencer</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="sdk-navigateur.html">SDK navigateur</a></li><li><a href="sdk-node.html">SDK Node</a></li><li><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html">Vie privée</a></li></ul></nav>
         <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#lancer-vigie">1. Lancer Vigie</a></li><li><a href="#donner-une-cle-a-un-projet">2. Donner une clé à un projet</a></li><li><a href="#envoyer-un-premier-signal">3. Envoyer un premier signal</a></li><li><a href="#le-voir">4. Le voir</a></li><li><a href="#la-suite">La suite</a></li></ul></nav>
         <main id="contenu">
 <h1>Commencer</h1>
@@ -34,7 +34,7 @@ curl -fsSLO $base/compose.yaml
 curl -fsSL $base/.env.example -o .env
 </code></pre>
 <p>Ouvrez <code>.env</code> et changez les trois mots de passe : <code>CLICKHOUSE_PASSWORD</code>, <code>CLICKHOUSE_READER_PASSWORD</code> et <code>ADMIN_PASSWORD</code>.
-Faites-le maintenant : la base garde celui de son premier démarrage. Puis :</p>
+Puis :</p>
 <pre class="mono" tabindex="0"><code>docker compose up -d
 </code></pre>
 <p>Vigie répond sur <a href="http://localhost:3100">http://localhost:3100</a>. Connectez-vous avec <code>ADMIN_USER</code> et <code>ADMIN_PASSWORD</code>. L&#39;accueil est vide : aucun
@@ -101,14 +101,13 @@ compté une fois. La page <strong>Logs</strong> montre <code>save_retry</code>.<
 relancez <code>docker compose up -d</code>.</p>
 <h2 id="la-suite">La suite</h2>
 <ul>
-<li><strong>Brancher votre application.</strong> Dans un navigateur, le SDK relève seul les visites, les erreurs et les temps de chargement.
-Il passe par votre serveur, qui garde la clé : voir <a href="https://github.com/adrien-chinour/vigie/blob/main/packages/sdk/README.md">le SDK</a>.</li>
-<li><strong>Écrire un tableau de bord</strong> en React et SQL : voir
-<a href="https://github.com/adrien-chinour/vigie#vos-tableaux-de-bord">vos tableaux de bord</a>.</li>
-<li><strong>Interroger depuis un terminal</strong>, vous ou un agent : voir
-<a href="https://github.com/adrien-chinour/vigie#la-commande-vigie">la commande <code>vigie</code></a>.</li>
+<li><strong>Comprendre</strong> par où passent les signaux : <a href="architecture.html">Architecture</a>.</li>
+<li><strong>Brancher votre application.</strong> <a href="sdk-navigateur.html">Dans un navigateur</a>, le SDK relève seul les visites, les erreurs et les
+temps de chargement. Il passe par <a href="sdk-node.html">votre serveur</a>, qui garde la clé.</li>
+<li><strong><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></strong> en React et SQL.</li>
+<li><strong>Interroger depuis un terminal</strong>, vous ou un agent, avec <a href="commande.html">la commande <code>vigie</code></a>.</li>
 </ul>
-<p>Avant d&#39;ouvrir Vigie à d&#39;autres que vous, mettez-la derrière du HTTPS : le compte d&#39;administration passe en clair sinon.
+<p>Avant d&#39;ouvrir Vigie à d&#39;autres que vous, mettez-la <a href="exploiter.html#mettre-en-ligne-en-https">derrière du HTTPS</a> : le compte d&#39;administration passe en clair sinon.
 Pour tout arrêter, <code>docker compose down</code> ; vos données restent, sauf si vous ajoutez <code>--volumes</code>.</p>
 
           <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/commencer.md">Voir la source de cette page</a></p>

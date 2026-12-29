@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SDK navigateur, documentation de Vigie</title>
+    <meta name="description" content="Il relève les visites, les erreurs et les temps de chargement sans rien écrire, et vos propres événements en une ligne. Moins de 4 Ko compressés, aucune dépendance." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/sdk-navigateur.html" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./">Commencer</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="sdk-navigateur.html" aria-current="page">SDK navigateur</a></li><li><a href="sdk-node.html">SDK Node</a></li><li><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html">Vie privée</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#installer">Installer</a></li><li><a href="#ce-qui-part-tout-seul">Ce qui part tout seul</a></li><li><a href="#compter-les-pages-vues">Compter les pages vues</a></li><li><a href="#envoyer-les-votres">Envoyer les vôtres</a></li><li><a href="#decrire-vos-evenements">Décrire vos événements</a></li><li><a href="#relier-le-navigateur-au-serveur">Relier le navigateur au serveur</a></li><li><a href="#laisser-le-choix">Laisser le choix</a></li><li><a href="#toutes-les-options">Toutes les options</a></li><li><a href="#ce-qui-limite-l-envoi">Ce qui limite l'envoi</a></li></ul></nav>
+        <main id="contenu">
+<h1>SDK navigateur</h1>
+<p>Il relève les visites, les erreurs et les temps de chargement sans rien écrire, et vos propres événements en une ligne. Moins de
+4 Ko compressés, aucune dépendance.</p>
+<h2 id="installer">Installer</h2>
+<pre class="mono" tabindex="0"><code>npm install @adrien-chinour/vigie
+</code></pre>
+<pre class="mono" tabindex="0"><code>import { createVigie } from &quot;@adrien-chinour/vigie&quot;;
+
+export const vigie = createVigie({
+  project: &quot;shop&quot;,
+  release: &quot;1.0.0&quot;,
+  endpoint: &quot;/api/vigie&quot;,
+});
+</code></pre>
+<p><code>endpoint</code> est une route <strong>de votre serveur</strong>, jamais l&#39;adresse de Vigie : c&#39;est lui qui garde la clé. Elle s&#39;écrit en quelques
+lignes, voir <a href="sdk-node.html#relayer-les-lots-du-navigateur">le relais</a>. Créez un seul <code>vigie</code> par page.</p>
+<h2 id="ce-qui-part-tout-seul">Ce qui part tout seul</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Quand</th>
+<th>Ce qu&#39;il porte</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>session_start</code></td>
+<td>À l&#39;ouverture</td>
+<td><code>browser</code> et <code>os</code> (la famille seule), <code>touch</code>, <code>w</code>, <code>h</code>, <code>dpr</code>, <code>lang</code>, <code>referrer</code> (l&#39;hôte du site d&#39;avant, sans chemin)</td>
+</tr>
+<tr>
+<td><code>session_end</code></td>
+<td>À la fermeture</td>
+<td><code>secs</code>, la durée de la visite</td>
+</tr>
+<tr>
+<td><code>page_view</code></td>
+<td>Quand le gabarit de l&#39;adresse change, si <code>route</code> est donné</td>
+<td><code>path</code>, le gabarit de l&#39;adresse</td>
+</tr>
+<tr>
+<td>Une erreur</td>
+<td>Exception ou promesse que personne n&#39;a attrapée</td>
+<td>Son nom, son message, sa pile, <code>caught: false</code></td>
+</tr>
+<tr>
+<td><code>web_vital_lcp</code>, <code>web_vital_inp</code></td>
+<td>Quand la page est masquée ou fermée</td>
+<td>Des millisecondes</td>
+</tr>
+<tr>
+<td><code>web_vital_cls</code></td>
+<td>De même, si la page a bougé</td>
+<td>Un score</td>
+</tr>
+</tbody></table>
+</div>
+<p>Une session commence au chargement de la page et finit avec elle.</p>
+<p>Pour couper une partie de cette collecte, ou toute :</p>
+<pre class="mono" tabindex="0"><code>createVigie({
+  project: &quot;shop&quot;,
+  release: &quot;1.0.0&quot;,
+  endpoint: &quot;/api/vigie&quot;,
+  auto: { session: false, errors: true, vitals: false },
+});
+</code></pre>
+<p>Sans <code>session</code>, la page Audience perd la durée des visites, leur provenance, les navigateurs, les langues et les écrans. Les événements que vous envoyez vous-même ne changent pas.</p>
+<h2 id="compter-les-pages-vues">Compter les pages vues</h2>
+<p>Une adresse peut contenir le numéro d&#39;une commande ou le nom d&#39;une personne. Le SDK ne la devine pas : donnez-lui de quoi la
+ramener à son gabarit.</p>
+<pre class="mono" tabindex="0"><code>createVigie({
+  project: &quot;shop&quot;,
+  release: &quot;1.0.0&quot;,
+  endpoint: &quot;/api/vigie&quot;,
+  route: (url) =&gt; url.pathname.replace(/^\/orders\/.+/, &quot;/orders/:id&quot;),
+});
+</code></pre>
+<p>Les navigations d&#39;une application d&#39;une seule page sont suivies aussi.</p>
+<h2 id="envoyer-les-votres">Envoyer les vôtres</h2>
+<pre class="mono" tabindex="0"><code>vigie.event(&quot;order_paid&quot;, { total: 42, country: &quot;FR&quot; });
+vigie.metric(&quot;cart_items&quot;, 3);
+vigie.log.warn(&quot;save_retry&quot;, { attempt: 2, message: &quot;Le serveur n'a pas répondu&quot; });
+try {
+  risky();
+} catch (error) {
+  vigie.error(error, { step: &quot;payment&quot; });
+}
+</code></pre>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Méthode</th>
+<th>Effet</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>event(nom, données)</code></td>
+<td>Un événement</td>
+</tr>
+<tr>
+<td><code>metric(nom, valeur, données)</code></td>
+<td>Une mesure ; une valeur qui n&#39;est pas un nombre fini est ignorée</td>
+</tr>
+<tr>
+<td><code>log.debug</code>, <code>log.info</code>, <code>log.warn</code>, <code>log.error</code></td>
+<td>Une ligne de log ; <code>message</code> y a sa propre colonne</td>
+</tr>
+<tr>
+<td><code>error(erreur, données)</code></td>
+<td>Une erreur attrapée, avec sa pile</td>
+</tr>
+<tr>
+<td><code>headers()</code></td>
+<td>L&#39;en-tête à joindre aux appels à votre serveur</td>
+</tr>
+<tr>
+<td><code>flush()</code></td>
+<td>Envoie sans attendre</td>
+</tr>
+</tbody></table>
+</div>
+<p>Les données sont un objet à plat : textes, nombres et booléens. Leurs noms commencent par une lettre et ne contiennent que
+lettres, chiffres et <code>_</code> ; un champ dont le nom contient un tiret est perdu. Un texte est coupé à 160 caractères, un message à 500.</p>
+<h2 id="decrire-vos-evenements">Décrire vos événements</h2>
+<p>Un catalogue donne à TypeScript le nom et les données de chaque événement. Une faute de frappe devient une erreur de compilation.</p>
+<pre class="mono" tabindex="0"><code>import { createVigie, defineCatalog } from &quot;@adrien-chinour/vigie&quot;;
+
+const catalog = defineCatalog({
+  order_paid: {
+    description: &quot;Une commande vient d'être payée&quot;,
+    data: { total: &quot;number&quot;, country: &quot;string&quot;, coupon: &quot;string?&quot; },
+  },
+  cart_emptied: { description: &quot;Le panier a été vidé&quot; },
+});
+
+const vigie = createVigie({ project: &quot;shop&quot;, release: &quot;1.0.0&quot;, endpoint: &quot;/api/vigie&quot;, catalog });
+
+vigie.event(&quot;order_paid&quot;, { total: 42, country: &quot;FR&quot; });
+vigie.event(&quot;cart_emptied&quot;);
+</code></pre>
+<p>Un champ vaut <code>string</code>, <code>number</code> ou <code>boolean</code>, suivi de <code>?</code> s&#39;il est facultatif. Le catalogue sert à la compilation ; rien n&#39;est
+vérifié pendant l&#39;exécution, et il n&#39;est pas envoyé à Vigie. Pour voir ce que Vigie a reçu, demandez
+<a href="commande.html#vigie-catalog"><code>vigie catalog</code></a>.</p>
+<h2 id="relier-le-navigateur-au-serveur">Relier le navigateur au serveur</h2>
+<p>Joignez <code>vigie.headers()</code> aux appels à votre propre serveur. Ses erreurs et ses durées rejoignent alors la session du visiteur.</p>
+<pre class="mono" tabindex="0"><code>await fetch(&quot;/api/orders&quot;, { method: &quot;POST&quot;, headers: vigie.headers(), body });
+</code></pre>
+<p>Appelez-la à chaque requête, sans garder le résultat : elle est vide quand l&#39;utilisateur a refusé les statistiques. L&#39;autre
+moitié est <a href="sdk-node.html#rattacher-une-requete-a-sa-visite">côté serveur</a>.</p>
+<h2 id="laisser-le-choix">Laisser le choix</h2>
+<pre class="mono" tabindex="0"><code>createVigie({
+  project: &quot;shop&quot;,
+  release: &quot;1.0.0&quot;,
+  endpoint: &quot;/api/vigie&quot;,
+  enabled: () =&gt; localStorage.getItem(&quot;stats&quot;) !== &quot;off&quot;,
+});
+</code></pre>
+<p><code>enabled</code> est relu à chaque signal et à chaque envoi. Tant qu&#39;il répond <code>false</code>, rien n&#39;est relevé, aucun identifiant n&#39;est
+créé, et ce qui attendait est jeté. Voir aussi <a href="vie-privee.html">Vie privée</a>.</p>
+<h2 id="toutes-les-options">Toutes les options</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Par défaut</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>project</code></td>
+<td>obligatoire</td>
+<td>Nomme l&#39;identifiant gardé dans le navigateur. Le projet affiché dans Vigie vient de la clé</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td>obligatoire</td>
+<td>Version de l&#39;application, 40 caractères au plus : lettres, chiffres, <code>.</code>, <code>+</code>, <code>_</code>, <code>-</code></td>
+</tr>
+<tr>
+<td><code>endpoint</code></td>
+<td>rien</td>
+<td>Votre route. Sans elle, toutes les méthodes sont sans effet</td>
+</tr>
+<tr>
+<td><code>catalog</code></td>
+<td>rien</td>
+<td>Types des événements</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td><code>() =&gt; true</code></td>
+<td>Le choix de l&#39;utilisateur</td>
+</tr>
+<tr>
+<td><code>auto</code></td>
+<td>tout</td>
+<td><code>{ session, errors, vitals }</code> : la collecte d&#39;office</td>
+</tr>
+<tr>
+<td><code>route</code></td>
+<td>rien</td>
+<td>Gabarit d&#39;une adresse ; allume les pages vues</td>
+</tr>
+<tr>
+<td><code>persist</code></td>
+<td><code>true</code></td>
+<td><code>false</code> : aucun identifiant d&#39;une visite à l&#39;autre. Personne n&#39;est alors reconnu à son retour</td>
+</tr>
+<tr>
+<td><code>device</code></td>
+<td>rien</td>
+<td>Fonction qui rend l&#39;identifiant que votre application garde déjà, à la place de celui du SDK</td>
+</tr>
+<tr>
+<td><code>subject</code></td>
+<td>rien</td>
+<td>Fonction qui rend un identifiant opaque de l&#39;utilisateur, pour relier ses appareils. Jamais un e-mail ni un nom</td>
+</tr>
+</tbody></table>
+</div>
+<p><code>device</code> et <code>subject</code> rendent de 6 à 64 lettres, chiffres, <code>_</code> ou <code>-</code>. Toute autre valeur fait refuser le lot entier.</p>
+<h2 id="ce-qui-limite-l-envoi">Ce qui limite l&#39;envoi</h2>
+<ul>
+<li>Un lot part toutes les 30 secondes, une seconde après une erreur, et quand la page est masquée ou fermée.</li>
+<li>Une même erreur est envoyée 5 fois au plus par page, et 50 erreurs en tout.</li>
+<li>600 signaux attendent au plus quand rien ne répond ; au-delà, les plus anciens sont perdus.</li>
+</ul>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/sdk-navigateur.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

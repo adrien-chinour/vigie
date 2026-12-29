@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Widgets de téléphone, documentation de Vigie</title>
+    <meta name="description" content="Quelques chiffres d'un tableau de bord, sur l'écran d'accueil d'un téléphone. Vigie fournit une adresse et un message ; l'application Claude fabrique le widget." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/widgets.html" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./">Commencer</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="sdk-navigateur.html">SDK navigateur</a></li><li><a href="sdk-node.html">SDK Node</a></li><li><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html" aria-current="page">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html">Vie privée</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#ce-qu-il-faut">Ce qu'il faut</a></li><li><a href="#creer-un-widget">Créer un widget</a></li><li><a href="#ce-que-l-adresse-donne">Ce que l'adresse donne</a></li><li><a href="#retirer-un-widget">Retirer un widget</a></li><li><a href="#dans-vos-propres-pages">Dans vos propres pages</a></li></ul></nav>
+        <main id="contenu">
+<h1>Widgets de téléphone</h1>
+<p>Quelques chiffres d&#39;un tableau de bord, sur l&#39;écran d&#39;accueil d&#39;un téléphone. Vigie fournit une adresse et un message ;
+l&#39;application Claude fabrique le widget.</p>
+<h2 id="ce-qu-il-faut">Ce qu&#39;il faut</h2>
+<ul>
+<li>Vigie en HTTPS, joignable depuis Internet : l&#39;application lit l&#39;adresse sans passer par votre téléphone. Voir
+<a href="exploiter.html#mettre-en-ligne-en-https">Mettre en ligne</a>.</li>
+<li>L&#39;application Claude sur le téléphone.</li>
+</ul>
+<h2 id="creer-un-widget">Créer un widget</h2>
+<ol>
+<li>Ouvrez un tableau de bord, avec la période et les choix que le widget doit garder.</li>
+<li>Touchez le bouton au téléphone, en haut de la page.</li>
+<li>Cochez les panneaux à montrer, huit au plus. Les quatre premiers sont cochés d&#39;avance ; un tableau de lignes ne l&#39;est jamais, car il parle souvent de personnes. Un panneau <code>Logs</code> n&#39;est pas proposé.</li>
+<li>Créez l&#39;adresse, puis scannez le QR code avec le téléphone.</li>
+<li>Copiez le message affiché et collez-le dans une nouvelle conversation de l&#39;application Claude.</li>
+</ol>
+<p>Claude fabrique le widget et dit comment le poser. Le toucher ouvre le tableau de bord, avec son mot de passe.</p>
+<h2 id="ce-que-l-adresse-donne">Ce que l&#39;adresse donne</h2>
+<p>L&#39;adresse contient un identifiant impossible à deviner, et <strong>se lit sans mot de passe</strong> : la donner, c&#39;est donner ces chiffres. Elle
+ne donne rien d&#39;autre. Les requêtes sont figées à la création ; personne ne peut en envoyer une autre par là.</p>
+<ul>
+<li>Les chiffres sont relus au plus une fois par minute, quel que soit le nombre de lectures.</li>
+<li>Un panneau rend 100 lignes au plus.</li>
+<li>Une instance garde 50 widgets au plus.</li>
+</ul>
+<p><code>/w/&lt;identifiant&gt;/data</code> rend les chiffres en JSON : l&#39;adresse peut servir à autre chose qu&#39;à un téléphone, comme un écran mural.</p>
+<h2 id="retirer-un-widget">Retirer un widget</h2>
+<p>Le même bouton liste les widgets du projet. Supprimer l&#39;un d&#39;eux ferme son adresse aussitôt ; le widget du téléphone n&#39;a plus rien à
+lire. Changer un tableau de bord ne change pas les widgets déjà créés : supprimez et recréez.</p>
+<h2 id="dans-vos-propres-pages">Dans vos propres pages</h2>
+<p>Tout panneau qui a une requête et un titre en texte peut aller dans un widget. Un seul cas est écarté : une requête qui a reçu
+l&#39;heure comme une valeur, par <code>scope.since</code> ou <code>scope.until</code>, resterait figée à ce moment. Écrivez <code>${period}</code> ou <code>${filters}</code>.</p>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/widgets.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

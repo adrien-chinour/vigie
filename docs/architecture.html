@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture, documentation de Vigie</title>
+    <meta name="description" content="Vigie reçoit des signaux de vos applications, les garde dans une base ClickHouse, et les rend à des tableaux de bord que vous écrivez. Cette page montre par où ils passent, ce qui les transforme, et ce qui protège chaque étape." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/architecture.html" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./">Commencer</a></li><li><a href="architecture.html" aria-current="page">Architecture</a></li><li><a href="sdk-navigateur.html">SDK navigateur</a></li><li><a href="sdk-node.html">SDK Node</a></li><li><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html">Vie privée</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#vue-d-ensemble">Vue d'ensemble</a></li><li><a href="#un-signal-cinq-natures">Un signal, cinq natures</a></li><li><a href="#le-trajet-d-un-signal">Le trajet d'un signal</a></li><li><a href="#ce-que-le-collecteur-accepte">Ce que le collecteur accepte</a></li><li><a href="#comment-une-pile-redevient-lisible">Comment une pile redevient lisible</a></li><li><a href="#du-tableau-de-bord-a-la-base">Du tableau de bord à la base</a></li><li><a href="#ce-qui-protege-chaque-porte">Ce qui protège chaque porte</a></li><li><a href="#ce-que-vigie-ne-fait-pas">Ce que Vigie ne fait pas</a></li></ul></nav>
+        <main id="contenu">
+<h1>Architecture</h1>
+<p>Vigie reçoit des signaux de vos applications, les garde dans une base ClickHouse, et les rend à des tableaux de bord que vous
+écrivez. Cette page montre par où ils passent, ce qui les transforme, et ce qui protège chaque étape.</p>
+<h2 id="vue-d-ensemble">Vue d&#39;ensemble</h2>
+<figure class="schema">
+<div class="zone">
+<p>Votre application</p>
+<div class="rang">
+<div class="boite"><b>Navigateur</b> Le SDK relève les signaux et les groupe par lots</div>
+<div class="vers">lots, sans clé</div>
+<div class="boite"><b>Serveur</b> Il relaie les lots, ajoute ses propres signaux, et garde la clé d'écriture</div>
+</div>
+</div>
+<div class="bas">POST /ingest/v1, avec la clé</div>
+<div class="zone vigie">
+<p>Vigie</p>
+<div class="rang">
+<div class="boite"><b>Collecteur</b> Il vérifie, borne, date et range</div>
+<div class="vers">écrit</div>
+<div class="boite"><b>ClickHouse</b> Une table, <code>signals</code></div>
+<div class="vers">lit</div>
+<div class="boite"><b>API de lecture</b> Un compte qui ne peut que lire, dans des limites</div>
+</div>
+</div>
+<div class="haut">requêtes SQL, avec un mot de passe ou un jeton</div>
+<div class="zone">
+<p>Vous</p>
+<div class="rang">
+<div class="boite"><b>Tableaux de bord</b> En React, dans le navigateur</div>
+<div class="boite"><b>Commande <code>vigie</code></b> Pour un terminal ou un agent</div>
+<div class="boite"><b>Widgets</b> Quelques chiffres sur un téléphone</div>
+</div>
+</div>
+<figcaption>Les signaux descendent de l'application vers Vigie ; les questions remontent de vous vers la base.</figcaption>
+</figure><p>Trois produits, qui se mettent à jour séparément :</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Produit</th>
+<th>Ce qu&#39;il contient</th>
+<th>Où il tourne</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>L&#39;image Docker</td>
+<td>Le collecteur, l&#39;API de lecture, les pages, le compilateur de vos tableaux de bord</td>
+<td>Sur votre machine ou votre serveur, à côté de ClickHouse</td>
+</tr>
+<tr>
+<td>Le SDK npm</td>
+<td>Une entrée pour le navigateur, une pour Node, une pour Vite</td>
+<td>Dans vos applications</td>
+</tr>
+<tr>
+<td>La commande <code>vigie</code></td>
+<td>Un seul fichier exécutable, sans aucun code du serveur</td>
+<td>Sur votre poste</td>
+</tr>
+</tbody></table>
+</div>
+<p>Un ancien SDK continue d&#39;écrire dans une Vigie plus récente : le format d&#39;envoi ne change pas sans changer d&#39;adresse.</p>
+<h2 id="un-signal-cinq-natures">Un signal, cinq natures</h2>
+<p>Tout ce qui entre dans Vigie est un <strong>signal</strong> : une date, une nature, un nom, et ce qui l&#39;accompagne.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Nature</th>
+<th>Ce qu&#39;elle dit</th>
+<th>Exemple</th>
+<th>Gardée</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>event</code></td>
+<td>Quelque chose a eu lieu</td>
+<td><code>order_paid</code>, avec <code>{ total: 42 }</code></td>
+<td>365 jours</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>Quelque chose a échoué, avec sa pile d&#39;appels</td>
+<td><code>TypeError</code></td>
+<td>180 jours</td>
+</tr>
+<tr>
+<td><code>metric</code></td>
+<td>Une valeur mesurée</td>
+<td><code>web_vital_lcp</code>, 1 840</td>
+<td>90 jours</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td>Une note de l&#39;application, avec un niveau</td>
+<td><code>save_retry</code>, <code>warn</code></td>
+<td>30 jours</td>
+</tr>
+<tr>
+<td><code>span</code></td>
+<td>Une durée</td>
+<td><code>POST /orders</code>, 87 ms</td>
+<td>30 jours</td>
+</tr>
+</tbody></table>
+</div>
+<p>Les cinq vont dans la même table. Une seule requête peut donc relier une commande, l&#39;erreur qui la suit et le temps qu&#39;a mis le
+serveur : ils portent la même session.</p>
+<h2 id="le-trajet-d-un-signal">Le trajet d&#39;un signal</h2>
+<figure class="schema">
+<ol class="trajet">
+<li><b>Relevé.</b> <code>vigie.event("order_paid", …)</code> pose le signal dans une file, en mémoire. Si l'utilisateur a refusé les statistiques, il n'y entre pas.</li>
+<li><b>Groupé.</b> Un lot part toutes les 30 secondes, une seconde après une erreur, et quand la page se ferme.</li>
+<li><b>Relayé.</b> Votre serveur reçoit le lot sur sa propre route, y joint la clé et le transmet. Le navigateur ne connaît ni Vigie ni la clé.</li>
+<li><b>Vérifié.</b> Le collecteur retrouve le projet et l'environnement d'après la clé, écarte ce qui est mal formé et corrige une horloge décalée.</li>
+<li><b>Enrichi.</b> Une erreur reçoit une empreinte, qui réunit ses répétitions. Sa pile est traduite vers vos sources si leur source map est connue.</li>
+<li><b>Écrit.</b> Le lot entre dans <code>signals</code> d'un seul coup. Le même lot reçu deux fois n'y est qu'une fois.</li>
+<li><b>Lu.</b> Il apparaît dans les pages ouvertes, qui se rafraîchissent toutes les 30 secondes.</li>
+</ol>
+<figcaption>De l'appel dans la page à l'écran : une minute au plus dans le cas courant.</figcaption>
+</figure><p>Un lot envoyé par votre serveur suit le même chemin, sans le relais.</p>
+<h3>Quand quelque chose ne répond pas</h3>
+<p>Le SDK ne doit jamais gêner l&#39;application. Une file garde 600 signaux ; au-delà, les plus anciens sont perdus. Un lot qui n&#39;a
+pas eu de réponse repart tel quel au prochain envoi, et la base reconnaît une copie. Vigie arrêtée une heure, vous perdez des
+signaux, pas des utilisateurs.</p>
+<h2 id="ce-que-le-collecteur-accepte">Ce que le collecteur accepte</h2>
+<p>Le collecteur reçoit des lots écrits par n&#39;importe quel navigateur : il ne leur fait pas confiance.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Limite</th>
+<th>Valeur</th>
+<th>Au-delà</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Signaux par lot</td>
+<td>200</td>
+<td>Le lot est refusé</td>
+</tr>
+<tr>
+<td>Taille d&#39;un lot</td>
+<td>256 Ko</td>
+<td>Le lot est refusé</td>
+</tr>
+<tr>
+<td>Nom d&#39;un signal</td>
+<td>120 caractères, sans caractère de contrôle</td>
+<td>Le signal est écarté</td>
+</tr>
+<tr>
+<td>Champs dans <code>data</code></td>
+<td>24</td>
+<td>Les suivants sont écartés</td>
+</tr>
+<tr>
+<td>Nom d&#39;un champ</td>
+<td>Une lettre, puis lettres, chiffres ou <code>_</code>, 32 caractères au plus</td>
+<td>Le champ est écarté</td>
+</tr>
+<tr>
+<td>Ancienneté</td>
+<td>7 jours</td>
+<td>La date est ramenée à 7 jours</td>
+</tr>
+</tbody></table>
+</div>
+<p>Un <code>release</code>, un <code>device</code>, un <code>subject</code> ou un <code>session</code> mal formé fait refuser le lot entier : les identifiants ont de 6 à 64
+caractères, lettres, chiffres, <code>_</code> ou <code>-</code> ; une version, 40 au plus.</p>
+<p>Ce que dit un signal reste une donnée falsifiable : un visiteur peut envoyer un faux événement. Vigie l&#39;affiche toujours comme
+du texte, et ne laisse pas un navigateur se faire passer pour un serveur.</p>
+<h2 id="comment-une-pile-redevient-lisible">Comment une pile redevient lisible</h2>
+<figure class="schema">
+<div class="rang">
+<div class="boite"><b>Construction</b> Le greffon Vite met les source maps dans un dossier à part, hors des fichiers publiés</div>
+<div class="vers"></div>
+<div class="boite"><b>Démarrage</b> Votre serveur donne ce dossier à Vigie, avec le numéro de version</div>
+<div class="vers"></div>
+<div class="boite"><b>Erreur</b> Vigie traduit la pile à sa réception : fichier, ligne et extrait de code</div>
+</div>
+<figcaption>Vos source maps ne sont jamais publiées, et la construction n'a besoin d'aucun secret.</figcaption>
+</figure><p>La traduction a lieu une fois, à l&#39;arrivée. Une erreur reçue avant ses source maps garde sa pile d&#39;origine. Mise en place :
+<a href="sdk-node.html#lire-les-piles-de-vos-sources">SDK Node</a>.</p>
+<h2 id="du-tableau-de-bord-a-la-base">Du tableau de bord à la base</h2>
+<p>Un tableau de bord est un composant React qui contient ses requêtes SQL. La page les envoie telles quelles à <code>/api/query</code>, qui
+les exécute avec un compte à part :</p>
+<ul>
+<li>il ne lit que la table <code>signals</code>, et ne peut rien écrire ;</li>
+<li>une requête s&#39;arrête à 10 secondes, 500 Mo de mémoire ou 10 000 lignes ;</li>
+<li>une valeur choisie à l&#39;écran voyage à côté du texte de la requête, jamais dedans.</li>
+</ul>
+<p>C&#39;est ce qui permet d&#39;écrire du SQL dans une page sans risquer la base. Toute personne connectée peut en revanche lire tous les
+projets : une instance a un seul compte.</p>
+<h2 id="ce-qui-protege-chaque-porte">Ce qui protège chaque porte</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Porte</th>
+<th>Ce qu&#39;il faut présenter</th>
+<th>Ce que cela ouvre</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Écriture, <code>/ingest/v1</code></td>
+<td>La clé du projet</td>
+<td>Écrire dans ce projet et cet environnement, rien lire</td>
+</tr>
+<tr>
+<td>Pages et API</td>
+<td>Le compte d&#39;administration</td>
+<td>Tout lire, importer, créer des widgets</td>
+</tr>
+<tr>
+<td><code>/api/query</code></td>
+<td>Un jeton de lecture, ou le compte d&#39;administration</td>
+<td>Lire <code>signals</code>, rien écrire</td>
+</tr>
+<tr>
+<td>Widget, <code>/w/…</code></td>
+<td>Son adresse, impossible à deviner</td>
+<td>Les chiffres choisis pour lui</td>
+</tr>
+</tbody></table>
+</div>
+<p>Vigie ne garde que l&#39;empreinte des clés et des jetons. Elle ne chiffre pas elle-même ses échanges : en ligne, elle se place
+<a href="exploiter.html#mettre-en-ligne-en-https">derrière du HTTPS</a>.</p>
+<h2 id="ce-que-vigie-ne-fait-pas">Ce que Vigie ne fait pas</h2>
+<p>Ni alertes, ni suivi de la résolution des erreurs, ni comptes par personne, ni enregistrement vidéo des sessions. Une instance
+tient sur une machine : ClickHouse n&#39;y est pas répliqué, d&#39;où l&#39;importance des
+<a href="exploiter.html#sauvegarder-et-restaurer">sauvegardes</a>.</p>
+<p>Pour les raisons de ces choix, voir
+<a href="https://github.com/adrien-chinour/vigie/blob/main/docs/SPEC.md">la conception</a>.</p>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/architecture.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

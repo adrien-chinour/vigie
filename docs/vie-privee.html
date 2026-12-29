@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vie privée, documentation de Vigie</title>
+    <meta name="description" content="Ce que Vigie garde d'un visiteur, ce qu'elle ne garde jamais, et ce qu'il vous revient de décider. Cette page décrit le comportement du logiciel ; elle ne remplace pas un avis juridique." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/vie-privee.html" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./">Commencer</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="sdk-navigateur.html">SDK navigateur</a></li><li><a href="sdk-node.html">SDK Node</a></li><li><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html" aria-current="page">Vie privée</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#ce-qui-est-garde">Ce qui est gardé</a></li><li><a href="#ce-qui-n-est-jamais-garde">Ce qui n'est jamais gardé</a></li><li><a href="#ce-que-vous-decidez">Ce que vous décidez</a></li><li><a href="#repondre-a-une-demande">Répondre à une demande</a></li><li><a href="#en-une-phrase-pour-votre-site">En une phrase pour votre site</a></li></ul></nav>
+        <main id="contenu">
+<h1>Vie privée</h1>
+<p>Ce que Vigie garde d&#39;un visiteur, ce qu&#39;elle ne garde jamais, et ce qu&#39;il vous revient de décider. Cette page décrit le
+comportement du logiciel ; elle ne remplace pas un avis juridique.</p>
+<h2 id="ce-qui-est-garde">Ce qui est gardé</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Donnée</th>
+<th>Détail</th>
+<th>Combien de temps</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Un identifiant de visite</td>
+<td>Tiré au hasard à chaque chargement de page</td>
+<td>Avec les signaux</td>
+</tr>
+<tr>
+<td>Un identifiant d&#39;appareil</td>
+<td>Tiré au hasard, gardé dans le navigateur (<code>localStorage</code>)</td>
+<td>390 jours, sans prolongation à chaque visite</td>
+</tr>
+<tr>
+<td>L&#39;appareil</td>
+<td>Famille du navigateur et du système, taille de la fenêtre, densité de l&#39;écran, écran tactile, langue</td>
+<td>365 jours</td>
+</tr>
+<tr>
+<td>La durée de la visite</td>
+<td>En secondes</td>
+<td>365 jours</td>
+</tr>
+<tr>
+<td>Les temps de chargement</td>
+<td>Les Web Vitals de la page</td>
+<td>90 jours</td>
+</tr>
+<tr>
+<td>Les erreurs que personne n&#39;a attrapées</td>
+<td>Leur nom, leur message et leur pile</td>
+<td>180 jours</td>
+</tr>
+<tr>
+<td>Le site d&#39;avant</td>
+<td>Son nom d&#39;hôte, jamais l&#39;adresse complète</td>
+<td>365 jours</td>
+</tr>
+<tr>
+<td>Vos propres signaux</td>
+<td>Ce que votre code y met</td>
+<td><a href="exploiter.html#duree-de-conservation">30 à 365 jours</a></td>
+</tr>
+</tbody></table>
+</div>
+<p>Les données restent dans votre base. Vigie n&#39;envoie rien à personne, ni à ses auteurs.</p>
+<h2 id="ce-qui-n-est-jamais-garde">Ce qui n&#39;est jamais gardé</h2>
+<ul>
+<li><strong>L&#39;adresse IP.</strong> Le relais s&#39;en sert en mémoire pour limiter le débit, puis l&#39;oublie.</li>
+<li><strong>Le <code>User-Agent</code> complet</strong>, réduit à deux mots, comme <code>firefox</code> et <code>linux</code>.</li>
+<li><strong>L&#39;adresse des pages</strong>, sauf si vous donnez une fonction <code>route</code>, et alors seulement ce qu&#39;elle rend. La pile d&#39;une erreur peut
+toutefois citer l&#39;adresse d&#39;une page, si l&#39;erreur vient d&#39;un script écrit dans cette page.</li>
+<li><strong>Ce que l&#39;utilisateur tape, clique ou voit.</strong> Il n&#39;y a ni enregistrement d&#39;écran, ni collecte des formulaires.</li>
+</ul>
+<p>Le SDK n&#39;écrit aucun cookie. Vos propres serveurs et votre proxy peuvent, eux, garder les adresses IP dans leurs journaux.</p>
+<h2 id="ce-que-vous-decidez">Ce que vous décidez</h2>
+<p><strong>Le choix du visiteur.</strong> L&#39;option <code>enabled</code> est relue à chaque signal. Tant qu&#39;elle répond <code>false</code>, aucun identifiant n&#39;est créé et
+rien de nouveau n&#39;est relevé. À vous d&#39;afficher ce choix et de le retenir.
+Un refus donné après une première visite n&#39;efface pas l&#39;identifiant déjà créé : retirez-le avec
+<code>localStorage.removeItem(&quot;vigie.shop&quot;)</code>, où <code>shop</code> est votre <code>project</code>.</p>
+<p><strong>L&#39;identifiant d&#39;appareil.</strong> Il sert à savoir qui revient. <code>persist: false</code> s&#39;en passe : les visites restent comptées, mais sans visiteur : on ne sait plus combien de personnes viennent, ni qui revient.</p>
+<p><strong>Le contenu de vos signaux.</strong> Vigie ne les relit pas. N&#39;y mettez ni nom, ni e-mail, ni adresse, ni jeton. Le message d&#39;une erreur
+peut en contenir à votre insu, par exemple s&#39;il cite une saisie : corrigez-le à la source.</p>
+<p><strong>L&#39;identifiant d&#39;utilisateur.</strong> <code>subject</code> relie les appareils d&#39;une même personne. Donnez-lui une valeur opaque, propre à cet usage,
+et non un e-mail ni son empreinte, qui se devine.</p>
+<p><strong>La durée.</strong> Les durées d&#39;origine <a href="exploiter.html#duree-de-conservation">se raccourcissent</a>.</p>
+<p><strong>Qui lit.</strong> Une instance a un seul compte, qui voit tous les projets. Un <a href="widgets.html#ce-que-l-adresse-donne">widget</a> se lit sans mot de
+passe.</p>
+<h2 id="repondre-a-une-demande">Répondre à une demande</h2>
+<p>Un visiteur peut demander ce que vous gardez de lui, ou son effacement. Il lui faut son identifiant d&#39;appareil : dans la console de
+son navigateur, sur votre site, avec le nom donné à l&#39;option <code>project</code> :</p>
+<pre class="mono" tabindex="0"><code>localStorage.getItem(&quot;vigie.shop&quot;)?.split(&quot;.&quot;)[0];
+</code></pre>
+<p>Ce que Vigie garde de cet appareil :</p>
+<pre class="mono" tabindex="0"><code>vigie sql --json &quot;SELECT received_at, session, kind, name, message, toJSONString(data) AS data_json FROM signals WHERE device = '&lt;identifiant&gt;' ORDER BY received_at LIMIT 1000&quot;
+</code></pre>
+<p>Pour l&#39;effacer, avec le compte d&#39;écriture :</p>
+<pre class="mono" tabindex="0"><code>docker compose exec -T clickhouse clickhouse-client -q &quot;DELETE FROM vigie.signals WHERE device = '&lt;identifiant&gt;'&quot;
+</code></pre>
+<p>Les signaux de votre serveur ne portent pas l&#39;appareil, mais la visite : relevez d&#39;abord les <code>session</code> de cet appareil et effacez-les
+de même. Vos sauvegardes gardent une copie tant que vous ne les supprimez pas.</p>
+<h2 id="en-une-phrase-pour-votre-site">En une phrase pour votre site</h2>
+<p>Un point de départ, à adapter à ce que vous envoyez vraiment :</p>
+<blockquote>
+<p>Nous mesurons l&#39;usage de ce site avec un outil que nous hébergeons. Il garde un identifiant tiré au hasard, le type de votre
+navigateur et les actions faites ici, pendant treize mois au plus. Il ne garde ni votre adresse IP, ni votre nom, et ne transmet rien à
+d&#39;autres. Vous pouvez le refuser à tout moment.</p>
+</blockquote>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/vie-privee.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>
