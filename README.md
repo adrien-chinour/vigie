@@ -4,7 +4,10 @@ Observabilité et analyse d'usage dans un seul outil : événements, logs, erreu
 une base ClickHouse, lus par des tableaux de bord **écrits en React**.
 
 Le modèle de Grafana (panneaux, variables, période commune), mais chaque tableau de bord est un composant versionné, qui peut
-afficher n'importe quoi. Spécification : [docs/SPEC.md](docs/SPEC.md).
+afficher n'importe quoi.
+
+**[Commencer](https://adrien-chinour.github.io/vigie/docs/)** : d'un dossier vide au premier signal affiché, en moins de dix
+minutes. Conception : [docs/SPEC.md](docs/SPEC.md).
 
 ## Trois produits
 
@@ -13,8 +16,6 @@ afficher n'importe quoi. Spécification : [docs/SPEC.md](docs/SPEC.md).
 | **Le serveur** | Reçoit les signaux, les garde, montre vos tableaux de bord | Image Docker `ghcr.io/adrien-chinour/vigie` |
 | **La commande `vigie`** | Interroge une instance depuis un terminal, pour vous et vos agents | Binaire autonome, dans les versions GitHub |
 | **Le SDK** | Envoie les signaux d'un projet JavaScript | Paquet npm `@adrien-chinour/vigie` |
-
-**Aucun des trois n'est encore publié.** D'ici là, `pnpm image` et `pnpm binary` les fabriquent depuis ce dépôt.
 
 ## Le serveur
 
@@ -134,6 +135,8 @@ pnpm vigie status         # la commande, depuis les sources
 - `vp run qa` : format, lint, types et tests, sans Docker.
 - `pnpm test:integration` : le collecteur, chaque requête des tableaux de bord d'origine sur un vrai ClickHouse (dans une
   base `vigie_test` créée puis supprimée), et la compilation d'un dossier de tableaux de bord.
+- `pnpm guide <dossier>` : la documentation en ligne, en HTML, depuis `docs/guide/`. Sa mise en ligne est dans
+  [docs/PUBLIER.md](docs/PUBLIER.md#la-documentation).
 - Publier : [docs/PUBLIER.md](docs/PUBLIER.md).
 
 Licence MIT.

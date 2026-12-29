@@ -30,3 +30,17 @@ pnpm image                                     # l'image, pour cette machine
 pnpm binary                                    # le binaire, pour cette machine (`pnpm binary all` : les cinq)
 cd packages/sdk && pnpm pack                   # ce qui partirait sur npm
 ```
+
+## La documentation
+
+`docs/guide/` contient les pages, en Markdown ; leur ordre est dans `scripts/guide/build.ts`. La branche `gh-pages` est publiée
+telle quelle : les pages y arrivent par une PR.
+
+```sh
+git fetch origin gh-pages
+git worktree add -B docs/guide ../vigie-pages origin/gh-pages
+pnpm guide ../vigie-pages/docs
+cd ../vigie-pages && git add docs && git commit -m "docs: documentation à jour"
+git push -u origin docs/guide && gh pr create --base gh-pages --fill
+cd - && git worktree remove ../vigie-pages
+```

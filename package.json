@@ -9,12 +9,14 @@
     "vigie": "node packages/cli/src/main.ts",
     "image": "docker build -t ghcr.io/adrien-chinour/vigie:latest .",
     "binary": "cd packages/cli && vp pack && node scripts/binary.ts",
+    "guide": "node scripts/guide/build.ts",
     "types": "cd example && node ../packages/server/src/main.ts types",
     "qa": "pnpm run types && vp check --deny-warnings && vp test run",
     "test:integration": "vp test run --mode integration"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "marked": "^18.4.4",
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
