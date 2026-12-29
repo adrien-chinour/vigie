@@ -311,3 +311,44 @@ it("tries once for all those who wait while the server is down, and again at the
   expect(names()).toEqual([["first"], ["first"]]);
   expect(core.pending).toBe(0);
 });
+
+const bytes = (batches: Batch[]) => batches.reduce((n, b) => n + Buffer.byteLength(JSON.stringify(b)), 0);
+/** What a browser lets leave with a page that closes, all requests together. */
+const KEEPALIVE = 65_536;
+
+it("counts the size of a batch in bytes", async () => {
+  const { core, sent } = setup();
+  for (let i = 0; i < BATCH; i++) core.add("log", "l", { message: "波".repeat(250) });
+  await core.flush();
+  expect(sent.length).toBeGreaterThan(1);
+  for (const batch of sent) expect(bytes([batch])).toBeLessThan(KEEPALIVE);
+  expect(sent.flatMap((b) => b.signals)).toHaveLength(BATCH);
+});
+
+it("keeps under the limit of the browser when the page closes, the newest first, the rest for later", async () => {
+  const { core, bodies, names, answers, turn } = slowly();
+  for (let i = 0; i < 400; i++) core.add("event", "old", { data: { text: "x".repeat(LIMITS.text) } });
+  core.add("event", "session_end");
+  const hidden = core.flush(true);
+  expect(names().flat()).toContain("session_end");
+  // More than half of what is allowed: the limit is used, not only respected.
+  expect(bytes(bodies)).toBeGreaterThan(KEEPALIVE / 2);
+  // Asked again before the browser is done: both count together.
+  core.add("event", "last");
+  const closed = core.flush(true);
+  expect(names().flat()).toContain("last");
+  expect(bytes(bodies)).toBeLessThan(KEEPALIVE);
+  for (const answer of answers) answer(true);
+  await Promise.all([hidden, closed]);
+  // The page came back: what did not fit leaves.
+  const left = core.pending;
+  expect(left).toBeGreaterThan(0);
+  const before = bodies.length;
+  const later = core.flush();
+  while (core.pending) {
+    answers.at(-1)!(true);
+    await turn();
+  }
+  await later;
+  expect(names().slice(before).flat()).toHaveLength(left);
+});
