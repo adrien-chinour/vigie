@@ -6,8 +6,8 @@ une base ClickHouse, lus par des tableaux de bord **écrits en React**.
 Le modèle de Grafana (panneaux, variables, période commune), mais chaque tableau de bord est un composant versionné, qui peut
 afficher n'importe quoi.
 
-**[Commencer](https://adrien-chinour.github.io/vigie/docs/)** : d'un dossier vide au premier signal affiché, en moins de dix
-minutes. Conception : [docs/SPEC.md](docs/SPEC.md).
+**[La documentation](https://adrien-chinour.github.io/vigie/docs/)** commence d'un dossier vide et montre le premier signal en moins de dix minutes. Elle explique
+ensuite [l'architecture](https://adrien-chinour.github.io/vigie/docs/architecture.html), les SDK, les tableaux de bord et l'exploitation.
 
 ## Trois produits
 
@@ -27,19 +27,12 @@ docker compose up -d      # http://localhost:3100
 docker compose run --rm --no-deps vigie key shop prod   # VIGIE_KEY va au projet, l'autre ligne dans .env
 ```
 
-Les pages d'origine (audience, événements, sessions, erreurs, performances, logs) répondent dès le premier signal. `VIGIE_TITLE` et `VIGIE_LOCALE`
-(`en`, `fr`) règlent l'image sans rien écrire.
+Les pages d'origine (audience, événements, sessions, erreurs, performances, logs) répondent dès le premier signal. HTTPS,
+réglages, mises à jour et sauvegardes : [Exploiter](https://adrien-chinour.github.io/vigie/docs/exploiter.html).
 
 ### Vos tableaux de bord
 
-Un dossier à côté du `compose.yaml`, sans rien à installer : l'image fournit React, les composants et le compilateur.
-
-```
-vigie.config.ts            titre, langue, thème
-dashboards/shop/orders.tsx
-theme.css                  vos couleurs
-public/                    vos images
-```
+Un fichier `.tsx` par page, sans rien à installer : l'image fournit React, les composants et le compilateur.
 
 ```tsx
 import { bucket, defineDashboard, filters, Grid, sql, Stat, TimeSeries } from "@vigie/dashboards";
@@ -59,49 +52,19 @@ export default defineDashboard({
 });
 ```
 
-- **Écrire** : `docker compose -f compose.yaml -f compose.dev.yaml up`. Chaque enregistrement se voit dans la page, et
-  `.vigie/` donne les types à l'éditeur.
-- **Mettre en ligne** : dans `compose.yaml`, `build: .` remplace `image:`. Le `Dockerfile` part de l'image et compile vos
-  pages ; une erreur arrête la construction, pas le serveur.
-- `react`, `react-dom` et `recharts` s'importent directement. Une autre bibliothèque demande un `package.json` à vous et son
-  installation dans le `Dockerfile`.
-- Un fichier apparaît seul dans le menu. `dashboards/events.tsx` remplacerait la page Événements d'origine.
-- `Panel` donne ses lignes à n'importe quel composant React ; `useVigie()` donne les liens, les formats et la période.
-- `history` remplace `filters` quand il faut voir au-delà de la période : qui est nouveau, qui revient.
-- `Stats` réunit des chiffres en un bandeau ; un `Stat` se compare seul à la période précédente.
-- `@vigie/dashboards/ui` donne les composants [shadcn/ui](https://ui.shadcn.com) de Vigie, graphiques compris
-  (`ChartContainer`, à garnir avec `recharts`).
-
-### Vigie comme une application
-
-Le navigateur propose d'installer Vigie, sur ordinateur et sur téléphone, dès qu'elle est en https. Elle porte votre titre et
-votre langue. Sans réseau, elle dit qu'il n'y a pas de connexion : aucun chiffre n'est gardé sur l'appareil.
-
-Pour vos propres icônes, posez ces fichiers dans `public/`. Ceux qui manquent restent ceux de Vigie. Les images PNG se lisent
-sans mot de passe.
-
-| Fichier | Taille | Où il sert |
-|---|---|---|
-| `favicon.svg` | libre | Onglet et barre du bas, derrière le mot de passe |
-| `icon-192.png`, `icon-512.png` | 192 et 512 px | Application installée |
-| `icon-maskable-512.png` | 512 px, sans transparence, dessin dans le cercle central de 409 px | Android, qui découpe l'icône |
-| `apple-touch-icon.png` | 180 px, sans transparence | iPhone et iPad |
-
-### Un widget sur votre téléphone
-
-Le bouton au téléphone, en haut d'un tableau de bord, crée une adresse publique qui ne donne que les chiffres choisis. Scannez
-le QR code, copiez le message, collez-le dans l'application Claude : elle fabrique le widget. Vigie doit être en https. Le
-même bouton supprime l'adresse.
+La page se recharge à chaque enregistrement, puis se compile dans votre image. Tous les panneaux, les variables et les couleurs :
+[Écrire un tableau de bord](https://adrien-chinour.github.io/vigie/docs/tableaux-de-bord.html). Les colonnes et des requêtes à copier :
+[Interroger](https://adrien-chinour.github.io/vigie/docs/interroger.html). Quelques chiffres sur un téléphone : [Widgets](https://adrien-chinour.github.io/vigie/docs/widgets.html).
 
 ## Le SDK
 
-`npm i @adrien-chinour/vigie`, puis ([détail](packages/sdk/README.md)) :
+```sh
+npm install @adrien-chinour/vigie
+```
 
-1. Créer une clé, poser `VIGIE_URL` et `VIGIE_KEY` sur le serveur du projet.
-2. Serveur : une route `POST /api/vigie` qui appelle `vigie.relay(corps, adresse)` et répond le statut rendu.
-3. Navigateur : `createVigie({ project, release, endpoint: "/api/vigie", catalog, enabled })`, et `vigie.headers()` sur les
-   appels à son propre serveur.
-4. Un réglage pour couper les statistiques.
+[Dans le navigateur](https://adrien-chinour.github.io/vigie/docs/sdk-navigateur.html), il relève seul les visites, les erreurs et les Web Vitals.
+[Sur le serveur](https://adrien-chinour.github.io/vigie/docs/sdk-node.html), il relaie ces lots en gardant la clé, et envoie les signaux du serveur. Ce qui est
+gardé d'un visiteur : [Vie privée](https://adrien-chinour.github.io/vigie/docs/vie-privee.html).
 
 ## La commande `vigie`
 
@@ -111,14 +74,9 @@ docker compose run --rm --no-deps vigie token   # le jeton va à la commande, l'
 vigie login https://vigie.example               # colle le jeton ; gardé dans ~/.config/vigie/
 vigie status
 vigie errors shop --new                         # puis vigie error <empreinte>, vigie session <id>
-vigie perf shop                                 # Web Vitals, puis ce qui prend du temps sur le serveur
-vigie help
 ```
 
-Rien à installer à côté. Pour Windows, prendre `vigie-win32-x64.exe` dans les versions GitHub.
-
-`vigie import <projet> <env> <fichier.jsonl>` envoie des signaux gardés ailleurs, avec leurs dates d'origine. Il demande le
-compte des tableaux de bord (`VIGIE_USER`, `VIGIE_PASSWORD`). Format : [docs/SPEC.md](docs/SPEC.md), section 5.
+Chaque commande, l'import d'un historique et l'usage par un agent : [La commande vigie](https://adrien-chinour.github.io/vigie/docs/commande.html).
 
 ## Travailler sur Vigie
 
@@ -138,7 +96,8 @@ pnpm vigie status         # la commande, depuis les sources
 - `pnpm test:coverage` : les deux ensemble, avec la couverture. Échoue sous 80 % de lignes pour le SDK, la commande et le serveur.
 - `pnpm test:e2e` : trajets complets dans le Chrome de la machine, contre de vrais serveurs et une base `vigie_e2e`. Les captures
   d'un échec sont dans `e2e/.results/`.
-- `pnpm guide <dossier>` : la documentation en ligne, en HTML, depuis `docs/guide/`. Sa mise en ligne est dans
+- `pnpm guide <dossier>` : la documentation en ligne, en HTML, depuis `docs/guide/`. Un test échoue si un export de
+  `@vigie/dashboards`, une variable d'environnement ou une commande n'y est pas expliqué. Sa mise en ligne est dans
   [docs/PUBLIER.md](docs/PUBLIER.md#la-documentation).
 - Publier : [docs/PUBLIER.md](docs/PUBLIER.md).
 
