@@ -31,6 +31,7 @@ const PROJECTS = [
   ["app", "prod"],
   ["outage", "prod"],
   ["trap", "prod"],
+  ["own", "prod"],
 ] as const;
 
 export interface Server {

@@ -47,7 +47,7 @@ const commands = [
   ...all(command, /\["(\w+)", "--/g),
 ].map((name) => `vigie ${name}`);
 const options = [
-  ...all(reading, /(\w+): \{ type: "(?:string|boolean)"/g).map((name) => `--${name}`),
+  ...all(reading, /([\w-]+)"?: \{ type: "(?:string|boolean)"/g).map((name) => `--${name}`),
   ...all(command, /includes\("(--\w+)"\)/g),
 ];
 const serverCommands = all(read("packages/server/src/main.ts"), /^ {2}(vigie-server \w+) /gm);

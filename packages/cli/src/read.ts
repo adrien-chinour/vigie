@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { LEVELS } from "@adrien-chinour/vigie/protocol";
 import type { Compiled, Scope, Sql } from "@vigie/server/sql";
-import { compile, filters, sql } from "@vigie/server/sql";
+import { compile, filters, others, sql } from "@vigie/server/sql";
 import {
   browsersOf,
   errorGroups,
@@ -18,7 +18,8 @@ import {
 } from "@vigie/server/questions";
 import type { ErrorGroup, Occurrence, Operation, SignalRow, VitalRow } from "@vigie/server/questions";
 
-export const READ_USAGE = `Reading, from anywhere (--json for programs, --since 90m|24h|7d, --env prod, --release 1.4.0):
+export const READ_USAGE = `Reading, from anywhere (--json for programs, --since 90m|24h|7d, --env prod, --release 1.4.0,
+--with-mine to count the devices marked as one's own; errors and logs always do):
   vigie status                              every project: volume, errors, last signal (24h)
   vigie errors <project> [--new] [--grep x] errors grouped by cause (7d); --new: never seen before
   vigie error <fingerprint>                 one error: stack, releases, what came just before it (90d);
@@ -120,6 +121,8 @@ interface Options {
   level: string;
   limit: number;
   fresh: boolean;
+  /** Counts one's own devices too. */
+  mine: boolean;
   now: number;
 }
 
@@ -140,6 +143,7 @@ export async function read(args: readonly string[], ask: Ask, now = Date.now()):
         grep: { type: "string", default: "" },
         level: { type: "string", default: "" },
         limit: { type: "string", default: String(LIMIT) },
+        "with-mine": { type: "boolean", default: false },
       },
     });
   } catch (e) {
@@ -158,13 +162,20 @@ export async function read(args: readonly string[], ask: Ask, now = Date.now()):
     throw new UsageError(`vigie ${[name, ...command.takes.map((t) => `<${t}>`)].join(" ")} expected`);
   if (values.project !== undefined && name !== "error")
     throw new UsageError("--project: only for vigie error");
-  const { data, text } = await command.run(rest, ask, {
+  // The command and the server are updated apart.
+  const asking: Ask = (query) =>
+    ask<never>(query).catch((e: unknown) => {
+      if (name === "sql" || !(e instanceof Error && e.message.includes("own_devices"))) throw e;
+      throw new Error("this Vigie is older than this command: update it, or add --with-mine", { cause: e });
+    });
+  const { data, text } = await command.run(rest, asking, {
     ...values,
     env: values.env ?? "prod",
     only: { project: values.project, env: values.env, since: values.since },
     since: values.since === undefined ? undefined : parseSince(values.since),
     limit,
     fresh: values.new,
+    mine: values["with-mine"],
     now,
   });
   if (values.json) return JSON.stringify({ notice: NOTICE, data }, null, 2);
@@ -176,8 +187,18 @@ export async function read(args: readonly string[], ask: Ask, now = Date.now()):
 const DAY = UNITS.d;
 function scopeOf(project: string, o: Options, since: number, release = o.release): Scope {
   const until = o.now;
-  return { project, env: o.env, release, since: until - (o.since ?? since), until, step: 86_400 };
+  return {
+    project,
+    env: o.env,
+    release,
+    since: until - (o.since ?? since),
+    until,
+    step: 86_400,
+    mine: o.mine,
+  };
 }
+/** An error, or a line of log, counts whoever meets it. */
+const everyone = (o: Options): Options => ({ ...o, mine: true });
 
 interface Command {
   takes: readonly string[];
@@ -187,14 +208,16 @@ const COMMANDS = {
   status: {
     takes: [],
     async run(_, ask, o) {
+      // As the overview: the use is that of others, an error counts whoever meets it.
+      const used = o.mine ? sql<never>`true` : others;
       const rows = await ask<{ project: string; env: string; last_signal: number }>(
         compile(
           sql`
-            SELECT project, env, count() AS signals, uniqExactIf(session, session != '') AS sessions,
+            SELECT project, env, countIf(${used}) AS signals, uniqExactIf(session, session != '' AND ${used}) AS sessions,
               countIf(kind = 'error') AS errors, uniqExactIf(fingerprint, kind = 'error') AS distinct_errors,
               toUnixTimestamp64Milli(max(received_at)) AS last_signal
             FROM signals WHERE ${filters} GROUP BY project, env ORDER BY project, env`,
-          scopeOf("", o, DAY),
+          scopeOf("", everyone(o), DAY),
         ),
       );
       return { data: rows, text: table(rows.map((r) => ({ ...r, last_signal: when(r.last_signal) }))) };
@@ -204,7 +227,7 @@ const COMMANDS = {
     takes: ["project"],
     async run([project = ""], ask, o) {
       const rows = await ask<ErrorGroup>(
-        compile(errorGroups({ search: o.grep, fresh: o.fresh }), scopeOf(project, o, 7 * DAY)),
+        compile(errorGroups({ search: o.grep, fresh: o.fresh }), scopeOf(project, everyone(o), 7 * DAY)),
       );
       return {
         data: rows,
@@ -232,7 +255,7 @@ const COMMANDS = {
       const { project, env, since } = o.only;
       const inProject = project === undefined ? sql`true` : sql`project = ${project}`;
       const inEnv = env === undefined ? sql`true` : sql`env = ${env}`;
-      const scope = scopeOf("", o, 90 * DAY);
+      const scope = scopeOf("", everyone(o), 90 * DAY);
       const found = await ask<{ fingerprint: string; project: string; env: string }>(
         compile(
           sql`
@@ -337,7 +360,7 @@ const COMMANDS = {
     takes: ["project"],
     async run([project = ""], ask, o) {
       const rows = await ask<SignalRow>(
-        compile(logLines(o.level, o.grep, o.limit), scopeOf(project, o, DAY)),
+        compile(logLines(o.level, o.grep, o.limit), scopeOf(project, everyone(o), DAY)),
       );
       const text = rows.map(
         (s) => `${signalLine(s, when(s.t))}${s.session ? `  session=${inline(s.session)}` : ""}`,

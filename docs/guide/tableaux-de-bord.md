@@ -125,6 +125,7 @@ Une erreur arrête la construction, pas la Vigie qui tourne.
 | `project` | Un projet, `"*"` pour tous, ou rien : la page se place alors au-dessus des projets |
 | `order` | La place dans le menu, la plus petite d'abord ; 100 par défaut |
 | `variables` | Ce que le lecteur peut choisir, de type `Variables` |
+| `everyone` | `true` compte aussi [vos propres appareils](#ne-pas-compter-vos-propres-appareils), et retire le choix de la barre du haut. Erreurs et Logs le font |
 | `render` | La page. Elle reçoit la valeur des variables |
 
 Une variable (`Variable`) se déclare avec l'une de ces fonctions :
@@ -149,15 +150,34 @@ Quatre morceaux se remplissent avec les choix du haut de l'écran :
 
 | Morceau | Ce qu'il devient |
 |---|---|
-| `filters` | Le projet, l'environnement, la version et la période |
-| `history` | Le projet et l'environnement, sans période ni version : pour savoir qui est déjà venu |
+| `filters` | Le projet, l'environnement, la version et la période, sans vos propres appareils |
+| `history` | Le projet et l'environnement, sans période ni version, ni vos propres appareils : pour savoir qui est déjà venu |
 | `period` | La période seule |
 | `bucket` | Le début de la tranche de temps du signal, en millisecondes, à nommer `t` |
+
+`filters` et `history` lisent les colonnes de `signals` : `project`, `env`, `device`, `session`, et pour `filters` `release` et
+`received_at`. Après une sous-requête, gardez ces colonnes et nommez-la `signals` :
+`FROM (SELECT * FROM signals WHERE …) AS signals WHERE ${filters}`. **Jusqu'à la version 0.4, ce nom n'était pas nécessaire** : sans lui,
+une telle requête échoue avec « Unknown expression or function identifier `signals.project` ».
 
 `compile(requête, scope)` rend le texte et les paramètres, de type `Compiled`. Une page n'en a pas besoin ; un test, si. Les
 types `Sql`, `Param` et `Scope` décrivent une requête, une valeur, et les choix à l'écran.
 
 Colonnes, pièges et requêtes prêtes à copier : [Interroger](interroger.md).
+
+## Ne pas compter vos propres appareils
+
+Sur un petit projet, vos visites pèsent autant que celles des autres. Ouvrez une de vos sessions et touchez **This is my device**, ou
+**C'est mon appareil** en français : ses signaux, passés et à venir, ne comptent plus dans ce projet, dans aucun environnement. Le même
+bouton revient en arrière.
+
+- Une case **With my devices**, ou **Avec mes appareils**, apparaît alors dans la barre du haut, pour les compter de nouveau. Elle est
+  dans l'adresse de la page.
+- Les erreurs et les logs restent complets : une erreur que vous rencontrez est une erreur. L'accueil compte donc toutes les erreurs,
+  mais seulement les sessions des autres.
+- Vos pages suivent d'elles-mêmes si elles utilisent `filters` ou `history`. Une requête qui nomme elle-même son projet compte tout.
+- Une session dont l'appareil est inconnu, par exemple avec `persist: false`, n'a pas ce bouton.
+- Un appareil change d'identifiant au bout de 390 jours, ou quand vous videz les données de votre navigateur : marquez-le de nouveau.
 
 ## Tous les panneaux
 

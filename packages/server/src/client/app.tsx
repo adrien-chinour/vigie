@@ -5,7 +5,7 @@ import type { PublicConfig } from "../config.ts";
 import { useConnection } from "./connection.ts";
 import type { Vigie } from "./context.ts";
 import { createLink, useRows, useScopedQuery, useVigie, VigieContext } from "./context.ts";
-import { Choice, Control, PeriodChoice } from "./controls.tsx";
+import { Check, Choice, Control, PeriodChoice } from "./controls.tsx";
 import type { Dashboard, Values, Variables } from "./define.ts";
 import { valuesOf } from "./define.ts";
 import { Dock } from "./dock.tsx";
@@ -32,15 +32,16 @@ export function App({ config, registry }: { config: PublicConfig; registry: Regi
     const view = parse(new URL(address));
     const { ms, step } = PERIODS[view.period];
     const { project, env, release } = view;
+    const mine = view.mine || !!registry.find(project, view.slug)?.everyone;
     return {
       config,
       messages: MESSAGES[config.locale],
       format: createFormat(config.locale),
       view,
-      scope: { project, env, release, since: now - ms, until: now, step },
+      scope: { project, env, release, since: now - ms, until: now, step, mine },
       link: createLink(view),
     };
-  }, [address, now, config]);
+  }, [address, now, config, registry]);
   const { view, messages } = vigie;
   const dashboard = view.session ? undefined : registry.find(view.project, view.slug);
   const title = view.session ? messages.session : dashboard && read(dashboard.title, messages);
@@ -129,6 +130,12 @@ function Page({
           GROUP BY release ORDER BY min(received_at) DESC LIMIT 50`
       : undefined,
   ).rows;
+  // Asked again when one comes back from a session, where a device is marked.
+  const own = useRows(
+    project && !view.session && !dashboard?.everyone
+      ? sql`SELECT device FROM own_devices WHERE project = ${project} LIMIT 1`
+      : undefined,
+  ).rows;
   return (
     <>
       <Dock
@@ -159,6 +166,13 @@ function Page({
                 all={messages.allReleases}
                 options={(releases ?? []).map((r) => r.release)}
                 onChange={(release) => navigate(link({ release }))}
+              />
+            )}
+            {!!own?.length && (
+              <Check
+                label={messages.withMine}
+                checked={view.mine}
+                onChange={(mine) => navigate(link({ mine }))}
               />
             )}
             <PeriodChoice />

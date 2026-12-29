@@ -10,6 +10,7 @@ const LIMIT = 100;
 export default defineDashboard({
   title: (m) => m.logs,
   project: "*",
+  everyone: true,
   order: 40,
   variables: {
     search: text((m) => m.searchLogs),

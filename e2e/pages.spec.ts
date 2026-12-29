@@ -170,3 +170,60 @@ test("a widget is read without a password until it is deleted", async ({ page, b
   await expect.poll(async () => (await stranger.request.get(address!)).status()).toBe(404);
   await stranger.close();
 });
+
+test("one's own device leaves the figures, and comes back on demand", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sessions = page.locator("tbody tr");
+  const choice = page.getByRole("checkbox", { name: "With my devices" });
+  await open(page, `${VIGIE}/p/own/sessions`);
+  await expect(sessions).toHaveCount(3);
+  await expect(choice).toHaveCount(0);
+
+  // Nothing tells whose it is.
+  await open(page, `${VIGIE}/p/own/session/session-nobody`);
+  await expect(page.getByText("order_paid").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /my device/ })).toHaveCount(0);
+
+  await open(page, `${VIGIE}/p/own/session/session-mine`);
+  const mark = page.getByRole("button", { name: "This is my device" });
+  await expect(mark).toBeInViewport({ ratio: 1 });
+  let answer = (): void => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route("**/api/devices/**", async (route) => {
+    await held;
+    await route.fulfill({ status: 503, json: { error: "try again" } });
+  });
+  await mark.click();
+  await expect(mark).toBeDisabled();
+  answer();
+  await expect(page.getByRole("alert")).toHaveText("Failed, try again.");
+  await expect(mark).toBeEnabled();
+  await page.unroute("**/api/devices/**");
+  await mark.click();
+  await expect(page.getByRole("button", { name: "No longer my device" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Without reloading: the choice appears as soon as there is one to make.
+  await page.getByRole("link", { name: "All sessions" }).click();
+  await expect(sessions).toHaveCount(2);
+  await choice.click();
+  await expect(page).toHaveURL(/mine=1/);
+  await expect(sessions).toHaveCount(3);
+  await page.reload();
+  await expect(choice).toBeChecked();
+  await expect(sessions).toHaveCount(3);
+
+  for (const complete of ["errors", "logs"]) {
+    await open(page, `${VIGIE}/p/own/${complete}`);
+    await expect(choice, complete).toHaveCount(0);
+  }
+  await expect(page.locator("main").getByText("save_retry")).toHaveCount(3);
+  await open(page, `${VIGIE}/p/shop/sessions`);
+  await expect(choice).toHaveCount(0);
+
+  await open(page, `${VIGIE}/p/own/session/session-mine`);
+  await page.getByRole("button", { name: "No longer my device" }).click();
+  await expect(mark).toBeVisible();
+  await open(page, `${VIGIE}/p/own/sessions`);
+  await expect(sessions).toHaveCount(3);
+});

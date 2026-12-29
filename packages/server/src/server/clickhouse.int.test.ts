@@ -67,6 +67,9 @@ beforeAll(async () => {
       [hashKey("audience-dev"), { project: "audience", env: "dev" }],
       [hashKey("pageless"), { project: "pageless", env: "prod" }],
       [hashKey("perf-dev"), { project: "perf", env: "dev" }],
+      [hashKey("own"), { project: "own", env: "prod" }],
+      [hashKey("own-dev"), { project: "own", env: "dev" }],
+      [hashKey("twin"), { project: "twin", env: "prod" }],
     ]),
     config: { title: "Vigie", locale: "en" },
     admin: { user: "a", password: "b" },
@@ -725,4 +728,177 @@ it("keeps a widget, reads it through its address, then forgets it", async () => 
   await expect(reader.query("SELECT * FROM widgets")).rejects.toThrow(/privileges/);
   await other.request(`/api/widgets/${id}`, { method: "DELETE", headers });
   expect(await writer.query("SELECT id FROM widgets")).toEqual([]);
+});
+
+/** Marks a device as one's own, or not any more. */
+const mark = async (method: "PUT" | "DELETE", project: string, device: string): Promise<number> =>
+  (
+    await app.request(`/api/devices/${project}/${device}`, {
+      method,
+      headers: { Authorization: `Basic ${btoa("a:b")}` },
+    })
+  ).status;
+
+it("leaves one's own devices out of the use, and none of their errors", async () => {
+  const t = Date.now();
+  const event = (name: string) => ({ t, kind: "event" as const, name });
+  const visit = (id: string, device: string, key = "own", signals: Batch["signals"] = []) =>
+    send(
+      {
+        id: `batch-${id}`,
+        session: `session-${id}`,
+        device,
+        signals: [event("session_start"), event("played"), ...signals],
+      },
+      key,
+    );
+  await visit("own-1", "device-mine", "own", [
+    { t, kind: "error", name: "TypeError", message: "mine", stack: "Error\n at f (a.js:1:2)" },
+    { t, kind: "log", name: "mine", level: "warn" },
+  ]);
+  await visit("own-2", "device-other");
+  await visit("own-3", "device-mine", "own-dev");
+  // The same identifier elsewhere is somebody else.
+  await visit("twin-1", "device-mine", "twin");
+  // The server does not know the device, and sometimes not even the session.
+  await send(
+    {
+      id: "batch-own-server",
+      source: "server",
+      signals: [
+        { t, kind: "span", name: "GET /save", value: 10, session: "session-own-1" },
+        { t, kind: "span", name: "GET /save", value: 20, session: "session-own-2" },
+        { t, kind: "span", name: "GET /save", value: 30 },
+      ],
+    },
+    "own",
+  );
+  const on = { project: "own" };
+  const kinds = sql<{ kind: string; n: number }>`
+    SELECT kind, count() AS n FROM signals WHERE ${filters} GROUP BY kind ORDER BY kind`;
+  const everything = [
+    { kind: "event", n: 4 },
+    { kind: "log", n: 1 },
+    { kind: "error", n: 1 },
+    { kind: "span", n: 3 },
+  ];
+  expect(await read(kinds, on)).toEqual(everything);
+
+  expect(await mark("PUT", "own", "device-mine")).toBe(204);
+  expect(await mark("PUT", "own", "device-mine")).toBe(204);
+  expect(await read(kinds, on)).toEqual([
+    { kind: "event", n: 2 },
+    { kind: "span", n: 2 },
+  ]);
+  expect(await read(kinds, { ...on, mine: true })).toEqual(everything);
+  expect(await read(visitors, on)).toEqual([{ visitors: 1 }]);
+  expect(await read(operations, on)).toMatchObject([{ name: "GET /save", count: 2, max: 30 }]);
+  expect(await read(sql`SELECT count() AS n FROM signals WHERE ${history} AND name = 'played'`, on)).toEqual([
+    { n: 1 },
+  ]);
+  // Every environment of the project, and no other project.
+  expect(await read(visitors, { ...on, env: "dev" })).toEqual([{ visitors: 0 }]);
+  expect(await read(visitors, { project: "twin" })).toEqual([{ visitors: 1 }]);
+
+  // A dashboard may give a column the name of one that the filter reads.
+  expect(
+    await read(
+      sql`SELECT any(session) AS session, any(device) AS device FROM signals WHERE ${filters} AND kind = 'event'`,
+      on,
+    ),
+  ).toEqual([{ session: "session-own-2", device: "device-other" }]);
+
+  // A filter after a subquery finds the columns of the signals under their name.
+  expect(
+    await read(
+      sql`SELECT count() AS n FROM (SELECT * FROM signals WHERE kind = 'event') AS signals WHERE ${filters}`,
+      on,
+    ),
+  ).toEqual([{ n: 2 }]);
+
+  // What the pages ask: errors and logs are complete, the overview says both.
+  const asked = async (address: string, part: string): Promise<object[]> =>
+    run(queriesOf(address).find((q) => q.sql.includes(part))!);
+  expect(await asked("/p/own/errors", "fingerprint, error, said")).toMatchObject([{ said: "mine" }]);
+  expect(await asked("/p/own/logs", "ORDER BY received_at DESC, seq DESC")).toMatchObject([{ name: "mine" }]);
+  expect(await asked("/p/own/sessions", "latest_release")).toMatchObject([{ session: "session-own-2" }]);
+  expect(await asked("/p/own/sessions?mine=1", "latest_release")).toHaveLength(2);
+  const overview = (await asked("/", "last_received")) as { project: string; env: string }[];
+  expect(overview.filter((p) => p.project === "own")).toMatchObject([
+    { env: "dev", sessions: 0, devices: 0, events: 0, errors: 0 },
+    { env: "prod", sessions: 1, devices: 1, events: 2, errors: 1, own_errors: 1 },
+  ]);
+  const session = await asked("/p/own/session/session-own-1", "toJSONString(data)");
+  expect(session).toHaveLength(5);
+
+  // The command says the same.
+  const ask: Ask = <Row>(query: Compiled) => run<Row>(query);
+  const told = async (...args: string[]): Promise<any> =>
+    JSON.parse(await vigieRead([...args, "--json"], ask, Date.now() + 1000)).data;
+  const status = async (...args: string[]): Promise<object> =>
+    (await told("status", ...args)).find((p: any) => p.project === "own" && p.env === "prod");
+  expect(await status()).toMatchObject({ signals: 4, sessions: 1, errors: 1, distinct_errors: 1 });
+  expect(await status("--with-mine")).toMatchObject({ signals: 9, sessions: 2, errors: 1 });
+  expect((await told("perf", "own")).operations).toMatchObject([{ count: 2 }]);
+  expect((await told("perf", "own", "--with-mine")).operations).toMatchObject([{ count: 3 }]);
+  const [group] = await told("errors", "own");
+  expect(group).toMatchObject({ said: "mine", devices: 1 });
+  expect((await told("error", group.fingerprint)).before.length).toBeGreaterThan(0);
+  expect(await told("logs", "own")).toHaveLength(1);
+  expect(await told("session", "session-own-1")).toHaveLength(5);
+
+  expect(await mark("DELETE", "own", "device-mine")).toBe(204);
+  expect(await read(kinds, on)).toEqual(everything);
+});
+
+it("lets the reader see one's own devices, never change them", async () => {
+  await mark("PUT", "own", "device-kept");
+  expect(await reader.query("SELECT project, device FROM own_devices")).toEqual([
+    { project: "own", device: "device-kept" },
+  ]);
+  for (const text of [
+    "INSERT INTO own_devices VALUES ('own', 'device-more')",
+    "DELETE FROM own_devices WHERE true",
+    "TRUNCATE TABLE own_devices",
+  ])
+    await expect(reader.query(text), text).rejects.toThrow(/privileges|readonly/i);
+  await mark("DELETE", "own", "device-kept");
+  expect(await reader.query("SELECT * FROM own_devices")).toEqual([]);
+});
+
+it("leaves a device marked later out of a widget made before", async () => {
+  const headers = { Authorization: `Basic ${btoa("a:b")}`, "Content-Type": "application/json" };
+  const { sql: text, params } = compile(visitors, {
+    project: "own",
+    env: "prod",
+    release: "",
+    since: 1,
+    until: 2,
+    step: 3600,
+  });
+  const panel = { title: "Visitors", kind: "value", sql: text, params, columns: { visitors: "number" } };
+  let now = Date.now() + 1000;
+  const server = createApp({
+    writer,
+    reader,
+    keys: new Map(),
+    config: { title: "Vigie", locale: "en" },
+    admin: { user: "a", password: "b" },
+    now: () => now,
+  });
+  const spec = { title: "w", project: "own", period: "24h", path: "/p/own", panels: [panel] };
+  const made = await server.request("/api/widgets", { method: "POST", headers, body: JSON.stringify(spec) });
+  const { id } = (await made.json()) as { id: string };
+  const figure = async (): Promise<unknown> => {
+    // Past the minute during which an answer is kept.
+    now += 61_000;
+    const said = (await (await server.request(`/w/${id}/data`)).json()) as { panels: { value: number }[] };
+    return said.panels[0]!.value;
+  };
+  expect(await figure()).toBe(2);
+  await mark("PUT", "own", "device-mine");
+  expect(await figure()).toBe(1);
+  await mark("DELETE", "own", "device-mine");
+  expect(await figure()).toBe(2);
+  await server.request(`/api/widgets/${id}`, { method: "DELETE", headers });
 });

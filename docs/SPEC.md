@@ -314,10 +314,14 @@ export default defineDashboard({
 - **Requêtes** : à côté du panneau, avec `sql`. Une valeur insérée part toujours à part, comme paramètre ClickHouse.
   `filters` applique projet, environnement, version et période ; `bucket` découpe le temps selon la période ; `history`
   garde le projet et l'environnement sans la période, pour savoir qui est nouveau et qui revient.
-- **Adresse** : période, version et variables sont dans l'URL. Une vue se partage par son lien.
+- **Ses propres appareils** : marqués depuis une session, ils sortent de `filters` et de `history`, avec les signaux que le
+  serveur a envoyés pour leurs sessions. La table `own_devices` (projet, appareil) vaut pour tous les environnements d'un
+  projet, le passé compris. Une case de la barre du haut les recompte. Erreurs et Logs restent complets (`everyone`), comme le
+  nombre d'erreurs de l'Accueil : une erreur compte, qui que ce soit qui la rencontre.
+- **Adresse** : période, version, appareils comptés et variables sont dans l'URL. Une vue se partage par son lien.
 
 Le navigateur envoie donc du SQL au serveur. C'est acceptable parce qu'il faut être connecté, et que le compte ClickHouse
-utilisé lit seulement `signals`, avec les limites de la section 7. L'API n'accepte que du JSON, ce qui empêche un autre site
+utilisé lit seulement `signals` et `own_devices`, avec les limites de la section 7. L'API n'accepte que du JSON, ce qui empêche un autre site
 de se servir du mot de passe retenu par le navigateur.
 
 ### Produit et instance
@@ -391,13 +395,13 @@ est le même partout.
 | `vigie catalog <projet>` | Ce que le projet envoie vraiment, et les champs de ses données |
 | `vigie sql "<requête>"` | SQL libre |
 
-Options communes : `--since 7d`, `--env`, `--release`, et `--json` pour l'exploitation.
+Options communes : `--since 7d`, `--env`, `--release`, `--with-mine`, et `--json` pour l'exploitation.
 
 La commande `token` de l'image crée un jeton, dont seule l'empreinte est donnée à Vigie dans `VIGIE_TOKENS` ; il ne permet que de lancer des
 requêtes en lecture. `vigie login <url>` le lit sur l'entrée standard et le garde dans `~/.config/vigie/config.json`, lisible
 par son seul propriétaire ; il n'est envoyé qu'à cette adresse. `VIGIE_URL` et `VIGIE_TOKEN` le remplacent.
 
-Le SQL libre passe par un compte ClickHouse distinct : lecture seule, table `signals` uniquement, 10 s,
+Le SQL libre passe par un compte ClickHouse distinct : lecture seule, tables `signals` et `own_devices`, 10 s,
 500 Mo et 10 000 lignes par requête. L'essai a vérifié qu'il ne peut ni écrire, ni lire un fichier ou une adresse
 externe, ni relever ses propres limites.
 
@@ -431,6 +435,7 @@ le message à coller dans Claude. L'application Claude n'offre aucun lien qui re
   requêtes. Sans identifiants ni jeton configurés, ces routes répondent `404`.
 - Les icônes d'installation, nommées une à une, se lisent sans mot de passe ; le manifeste et les pages, non.
 - Les adresses de widgets (section 7) s'ouvrent sans mot de passe ; seul un compte des tableaux de bord en crée et en supprime.
+- Seul ce compte marque et retire un appareil (`PUT` et `DELETE /api/devices/<projet>/<appareil>`) ; un jeton de lecture reçoit `403`.
 - ClickHouse n'est joignable que sur le réseau interne de l'hébergement.
 - Tout texte reçu s'affiche comme du texte.
 

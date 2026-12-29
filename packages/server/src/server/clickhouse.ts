@@ -106,7 +106,7 @@ export async function migrate(
   return missing;
 }
 
-/** The account of the dashboards: it reads the signals, within limits it cannot change. */
+/** The account of the dashboards: it reads the signals and one's own devices, within limits it cannot change. */
 export async function createReader(
   options: ClickHouseOptions & { database: string },
   password: string,
@@ -121,6 +121,10 @@ export async function createReader(
        result_overflow_mode = 'throw', output_format_json_quote_64bit_integers = 0,
        output_format_json_quote_denormals = 0, default_format = 'JSON'`,
   );
-  await db.run(`GRANT SELECT ON ${options.database}.signals TO ${user} WITH REPLACE OPTION`);
+  // In one statement: a second one would replace the rights the first gives.
+  await db.run(
+    `GRANT SELECT ON ${options.database}.signals, SELECT ON ${options.database}.own_devices
+     TO ${user} WITH REPLACE OPTION`,
+  );
   return { ...options, user, password };
 }

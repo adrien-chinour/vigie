@@ -158,3 +158,33 @@ it("lets a token run queries, and nothing else", async () => {
   expect((await post("/api/query", "token")).status).toBe(429);
   expect(insert).not.toHaveBeenCalled();
 });
+
+it("marks a device for whoever is signed in, never for a token", async () => {
+  const run = vi.fn(() => Promise.resolve());
+  const insert = vi.fn(() => Promise.resolve());
+  const app = createApp({
+    writer: { insert, run, ping: () => Promise.resolve(true), query: () => Promise.resolve([]) },
+    reader: { query: () => Promise.resolve([]) },
+    keys: new Map(),
+    config: { title: "Demo", locale: "fr" },
+    admin: { user: "a", password: "b" },
+    tokens: new Set([hashKey("token")]),
+    log: () => {},
+  });
+  const ask = async (method: string, path: string, headers: Record<string, string> = basic("a:b")) =>
+    (await app.request(`/api/devices/${path}`, { method, headers })).status;
+  for (const method of ["PUT", "DELETE"]) {
+    expect(await ask(method, "demo/device-1", { Authorization: "Bearer token" })).toBe(403);
+    expect(await ask(method, "demo/device-1", {})).toBe(401);
+    expect(await ask(method, "Not%20a%20name/device-1")).toBe(400);
+    expect(await ask(method, "demo/x'y")).toBe(400);
+  }
+  expect(insert).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled();
+  expect(await ask("PUT", "demo/device-1")).toBe(204);
+  expect(insert).toHaveBeenCalledWith("own_devices", [{ project: "demo", device: "device-1" }], "");
+  insert.mockRejectedValueOnce(new Error("away"));
+  expect(await ask("PUT", "demo/device-1")).toBe(503);
+  run.mockRejectedValueOnce(new Error("away"));
+  expect(await ask("DELETE", "demo/device-1")).toBe(503);
+});

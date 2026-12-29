@@ -11,7 +11,7 @@ import { navigate } from "./location.ts";
 import { read } from "./messages.ts";
 import { Link } from "./parts.tsx";
 import type { Registry } from "./registry.ts";
-import { period, sql } from "./sql.ts";
+import { others, period, sql } from "./sql.ts";
 import { applyTheme, readTheme, THEMES } from "./theme.ts";
 import {
   Command,
@@ -273,7 +273,7 @@ function useLastDay(): (project: string) => number[] {
   const { rows } = useScopedQuery(
     sql<{ project: string; t: number; sessions: number }>`
       SELECT project, toUnixTimestamp(toStartOfHour(received_at)) * 1000 AS t, uniq(session) AS sessions
-      FROM signals WHERE env = 'prod' AND ${period} GROUP BY project, t`,
+      FROM signals WHERE env = 'prod' AND ${period} AND ${others} GROUP BY project, t`,
     day,
   );
   const times = slices(day.since, day.until, day.step);

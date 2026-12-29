@@ -150,6 +150,21 @@ export function PeriodChoice() {
   );
 }
 
+export const Check = ({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) => (
+  <label className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm whitespace-nowrap hover:bg-foreground/6">
+    <Checkbox checked={checked} onCheckedChange={(on) => onChange(on === true)} className="bg-card" />
+    {label}
+  </label>
+);
+
 /** What the viewer chooses for a variable of the dashboard. */
 export function Control({ name, variable: v }: { name: string; variable: Variable }) {
   const { messages, view, link } = useVigie();
@@ -162,16 +177,7 @@ export function Control({ name, variable: v }: { name: string; variable: Variabl
   const query = v.kind === "select" && "parts" in v.options ? v.options : undefined;
   const found = useRows(query).rows;
   if (v.kind === "toggle")
-    return (
-      <label className="flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm whitespace-nowrap hover:bg-foreground/6">
-        <Checkbox
-          checked={name in view.vars}
-          onCheckedChange={(on) => set(on === true ? "" : undefined)}
-          className="bg-card"
-        />
-        {label}
-      </label>
-    );
+    return <Check label={label} checked={name in view.vars} onChange={(on) => set(on ? "" : undefined)} />;
   if (v.kind === "text")
     return (
       <form

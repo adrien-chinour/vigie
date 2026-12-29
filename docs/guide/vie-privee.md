@@ -43,6 +43,10 @@ peut en contenir à votre insu, par exemple s'il cite une saisie : corrigez-le �
 **L'identifiant d'utilisateur.** `subject` relie les appareils d'une même personne. Donnez-lui une valeur opaque, propre à cet usage,
 et non un e-mail ni son empreinte, qui se devine.
 
+**Vos propres appareils.** Ceux que vous
+[marquez comme les vôtres](tableaux-de-bord.md#ne-pas-compter-vos-propres-appareils) sont gardés dans une table à part, sans durée
+limite : le projet et l'identifiant d'appareil, rien d'autre. Leurs signaux restent dans la base.
+
 **La durée.** Les durées d'origine [se raccourcissent](exploiter.md#duree-de-conservation).
 
 **Qui lit.** Une instance a un seul compte, qui voit tous les projets. Un [widget](widgets.md#ce-que-l-adresse-donne) se lit sans mot de
@@ -68,6 +72,8 @@ Pour l'effacer, avec le compte d'écriture :
 ```sh
 docker compose exec -T clickhouse clickhouse-client -q "DELETE FROM vigie.signals WHERE device = '<identifiant>'"
 ```
+
+Si vous l'aviez marqué comme le vôtre, retirez aussi cette marque, par le bouton de l'une de ses sessions, avant d'effacer.
 
 Les signaux de votre serveur ne portent pas l'appareil, mais la visite : relevez d'abord les `session` de cet appareil et effacez-les
 de même. Vos sauvegardes gardent une copie tant que vous ne les supprimez pas.

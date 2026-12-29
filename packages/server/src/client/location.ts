@@ -16,6 +16,8 @@ export interface View {
   env: string;
   period: Period;
   release: string;
+  /** Counts one's own devices too. */
+  mine: boolean;
   /** Variables of the dashboard. */
   vars: Record<string, string>;
 }
@@ -45,13 +47,14 @@ export function parse(url: URL): View {
     env: q.get("env") ?? "prod",
     period: Object.hasOwn(PERIODS, period) ? (period as Period) : "24h",
     release: q.get("release") ?? "",
+    mine: q.has("mine"),
     vars: Object.fromEntries(
       [...q].filter(([k]) => k.startsWith(VAR)).map(([k, v]) => [k.slice(VAR.length), v]),
     ),
   };
 }
 
-export function href({ project, slug, session, env, period, release, vars }: View): string {
+export function href({ project, slug, session, env, period, release, mine, vars }: View): string {
   const parts = [
     ...(project ? ["p", project] : slug ? ["d"] : []),
     ...(session ? ["session", session] : slug.split("/")),
@@ -60,6 +63,7 @@ export function href({ project, slug, session, env, period, release, vars }: Vie
   if (project && env !== "prod") q.set("env", env);
   if (period !== "24h") q.set("period", period);
   if (project && release) q.set("release", release);
+  if (project && mine) q.set("mine", "1");
   for (const [name, value] of Object.entries(vars)) q.set(VAR + name, value);
   const search = q.toString();
   return `/${parts.filter(Boolean).map(encodeURIComponent).join("/")}${search ? `?${search}` : ""}`;

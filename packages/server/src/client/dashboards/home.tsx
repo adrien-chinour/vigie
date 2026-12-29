@@ -7,7 +7,7 @@ import { defineDashboard } from "../define.ts";
 import { slices } from "../format.ts";
 import { useTimeLabel } from "../panels.tsx";
 import { Link, Rows } from "../parts.tsx";
-import { bucket, filters, sql } from "../sql.ts";
+import { bucket, filters, others, sql } from "../sql.ts";
 import { ChartContainer } from "../ui/chart.tsx";
 
 interface Counts {
@@ -21,6 +21,7 @@ interface Project extends Counts {
   env: string;
   last_received: number;
   latest_release: string;
+  own_errors: number;
 }
 interface Slice extends Counts {
   project: string;
@@ -28,16 +29,18 @@ interface Slice extends Counts {
   t: number;
 }
 
+/** The use is that of others; an error counts whoever meets it. */
 const counts = sql<never>`
-    uniqExactIf(session, session != '') AS sessions,
-    uniqExactIf(device, device != '') AS devices,
-    countIf(kind = 'event') AS events,
+    uniqExactIf(session, session != '' AND ${others}) AS sessions,
+    uniqExactIf(device, device != '' AND ${others}) AS devices,
+    countIf(kind = 'event' AND ${others}) AS events,
     countIf(kind = 'error') AS errors`;
 
 const projects = sql<Project>`
   SELECT project, env, ${counts},
     toUnixTimestamp64Milli(max(received_at)) AS last_received,
-    argMax(release, received_at) AS latest_release
+    argMax(release, received_at) AS latest_release,
+    countIf(kind = 'error' AND NOT (${others})) AS own_errors
   FROM signals
   WHERE ${filters}
   GROUP BY project, env
@@ -55,6 +58,7 @@ const EMPTY: Counts = { sessions: 0, devices: 0, events: 0, errors: 0 };
 export default defineDashboard({
   title: (m) => m.home,
   order: 0,
+  everyone: true,
   render: () => <Home />,
 });
 
@@ -171,7 +175,7 @@ function Horizon({
         </dl>
         {p.errors > 0 && (
           <Link
-            to={link({ project, env, dashboard: "sessions", vars: { errors: "" } })}
+            to={link({ project, env, dashboard: "sessions", mine: p.own_errors > 0, vars: { errors: "" } })}
             className="mt-3 inline-block text-sm text-primary hover:underline"
           >
             {messages.sessionsWithError}

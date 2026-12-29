@@ -15,6 +15,8 @@ export interface Destination {
   env?: string;
   release?: string;
   period?: Period;
+  /** Counts one's own devices too. */
+  mine?: boolean;
   /** Variables of the dashboard. Those of the current one are kept when the link stays on it. */
   vars?: Record<string, string>;
 }
@@ -36,7 +38,7 @@ export function createLink(view: View): Vigie["link"] {
     const left = moved || dashboard !== undefined || to.session !== undefined;
     return href({
       ...view,
-      ...(moved ? { env: "prod", release: "" } : {}),
+      ...(moved ? { env: "prod", release: "", mine: false } : {}),
       ...to,
       session: to.session ?? (left ? "" : view.session),
       slug: left ? (dashboard ?? "") : view.slug,
