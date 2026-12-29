@@ -1,6 +1,8 @@
 node_modules
 dist
 coverage
+/e2e/.work
+/e2e/.results
 *.local
 *.log
 .env

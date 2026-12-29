@@ -1,5 +1,9 @@
 import { defineConfig } from "vite-plus";
 
+const UNIT = "{packages/*/src,scripts}/**/!(*.int).test.{ts,tsx}";
+/** They need the ClickHouse of compose.yaml. */
+const INTEGRATION = "packages/*/src/**/*.int.test.ts";
+
 export default defineConfig(({ mode }) => ({
   fmt: {
     ignorePatterns: ["docs/**", "**/*.md", "**/dist/**", "**/types/**", "**/.vigie/**"],
@@ -15,10 +19,22 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: "node",
-    // The integration tests need the ClickHouse of compose.yaml.
-    include:
-      mode === "integration"
-        ? ["packages/*/src/**/*.int.test.ts"]
-        : ["packages/*/src/**/!(*.int).test.{ts,tsx}", "scripts/**/*.test.ts"],
+    // The queries are only worth what the database answers: coverage counts both.
+    include: mode === "coverage" ? [UNIT, INTEGRATION] : [mode === "integration" ? INTEGRATION : UNIT],
+    coverage: {
+      enabled: mode === "coverage",
+      provider: "v8",
+      include: ["packages/*/src/**/*.{ts,tsx}"],
+      // shadcn/ui, kept as it comes.
+      exclude: ["**/*.test.*", "packages/server/src/client/ui/**"],
+      reporter: ["text", "json-summary"],
+      // The rest of the client is shown only: `pnpm test:e2e` is what tries it.
+      thresholds: Object.fromEntries(
+        ["packages/sdk/src/**", "packages/cli/src/**", "packages/server/src/server/**"].map((part) => [
+          part,
+          { lines: 80 },
+        ]),
+      ),
+    },
   },
 }));

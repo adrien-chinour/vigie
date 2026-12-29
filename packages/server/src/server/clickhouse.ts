@@ -113,12 +113,14 @@ export async function createReader(
 ): Promise<ClickHouseOptions> {
   const user = `${options.database}_reader`;
   const db = new ClickHouse(options);
+  // Never replaced: for a moment it would have no right, and a Vigie already running on this database would fail.
+  await db.run(`CREATE USER IF NOT EXISTS ${user} IDENTIFIED WITH sha256_password BY ${quote(password)}`);
   await db.run(
-    `CREATE USER OR REPLACE ${user} IDENTIFIED WITH sha256_password BY ${quote(password)}
+    `ALTER USER ${user} IDENTIFIED WITH sha256_password BY ${quote(password)}
      SETTINGS readonly = 1, max_execution_time = 10, max_memory_usage = 500000000, max_result_rows = 10000,
        result_overflow_mode = 'throw', output_format_json_quote_64bit_integers = 0,
        output_format_json_quote_denormals = 0, default_format = 'JSON'`,
   );
-  await db.run(`GRANT SELECT ON ${options.database}.signals TO ${user}`);
+  await db.run(`GRANT SELECT ON ${options.database}.signals TO ${user} WITH REPLACE OPTION`);
   return { ...options, user, password };
 }

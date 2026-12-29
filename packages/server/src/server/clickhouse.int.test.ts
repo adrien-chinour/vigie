@@ -608,6 +608,19 @@ it("refuses rows in another format", async () => {
   await expect(reader.query("SELECT 1 FORMAT CSV")).rejects.toThrow(/FORMAT/);
 });
 
+it("never cuts a Vigie that runs when another one starts, and takes back what the reader should not have", async () => {
+  await root.run("GRANT SELECT ON vigie_test.widgets TO vigie_test_reader");
+  let starting = true;
+  const asking = Array.from({ length: 4 }, async () => {
+    while (starting) await reader.query("SELECT count() FROM signals");
+  });
+  const starts = (async () => {
+    for (let i = 0; i < 25; i++) await createReader(options, "it's a \\ test");
+  })().finally(() => (starting = false));
+  await Promise.all([starts, ...asking]);
+  await expect(reader.query("SELECT * FROM widgets")).rejects.toThrow(/privileges/);
+});
+
 it.each([
   "INSERT INTO signals (project) VALUES ('x')",
   "SELECT * FROM url('http://localhost:1', 'CSV', 'a String')",

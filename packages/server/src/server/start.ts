@@ -11,6 +11,8 @@ export interface StartOptions {
   pages?: string;
   port: number;
   hostname?: string;
+  /** The browser tests have their own, next to that of whoever develops. */
+  database?: string;
 }
 
 /** Runs Vigie, set by the environment. Resolves with the port once it listens. */
@@ -25,7 +27,7 @@ export async function start(config: Config, options: StartOptions): Promise<numb
     url: required("CLICKHOUSE_URL"),
     user: required("CLICKHOUSE_USER"),
     password: required("CLICKHOUSE_PASSWORD"),
-    database: "vigie",
+    database: options.database ?? "vigie",
   };
   const applied = await migrate(database, options.migrations);
   if (applied.length) console.log(`migrations applied: ${applied.join(", ")}`);
