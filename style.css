@@ -172,8 +172,12 @@ header, header a, header nav {
 }
 header {
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px 24px;
   padding: 20px 0;
+}
+header a {
+  flex: none;
 }
 header .name {
   gap: 10px;
@@ -183,7 +187,8 @@ header .name {
   text-decoration: none;
 }
 header nav {
-  gap: 22px;
+  flex-wrap: wrap;
+  gap: 0 22px;
 }
 .top {
   display: flex;
