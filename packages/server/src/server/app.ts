@@ -6,6 +6,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import type { PublicConfig } from "../config.ts";
 import type { Widget } from "../widget.ts";
@@ -79,10 +80,14 @@ export function createApp(options: AppOptions): Hono {
   } = options;
   const maps = new Maps(writer, now);
   const widgets = new Widgets(writer, reader, now, log);
-  const keyOf = (c: Context): Key | undefined => {
+  /** Goes before `bodyLimit`, which keeps in memory a body that does not tell its length. */
+  const withKey = createMiddleware<{ Variables: { key: Key } }>(async (c, next) => {
     const [, secret] = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "") ?? [];
-    return secret ? keys.get(hashKey(secret)) : undefined;
-  };
+    const key = secret ? keys.get(hashKey(secret)) : undefined;
+    if (!key) return c.json({ error: "unknown key" }, 401);
+    c.set("key", key);
+    await next();
+  });
   const app = new Hono();
   app.use(
     secureHeaders({
@@ -103,9 +108,8 @@ export function createApp(options: AppOptions): Hono {
     return c.json({ ok }, ok ? 200 : 503);
   });
 
-  app.post("/ingest/v1", bodyLimit({ maxSize: LIMITS.bytes }), async (c) => {
-    const key = keyOf(c);
-    if (!key) return c.json({ error: "unknown key" }, 401);
+  app.post("/ingest/v1", withKey, bodyLimit({ maxSize: LIMITS.bytes }), async (c) => {
+    const key = c.get("key");
     let batch;
     try {
       batch = parseBatch(JSON.parse(await c.req.text()));
@@ -132,9 +136,8 @@ export function createApp(options: AppOptions): Hono {
   });
 
   // Sent by the server of an application, which alone holds its key: a build needs no secret.
-  app.post("/ingest/v1/maps", bodyLimit({ maxSize: MAP_BYTES }), async (c) => {
-    const key = keyOf(c);
-    if (!key) return c.json({ error: "unknown key" }, 401);
+  app.post("/ingest/v1/maps", withKey, bodyLimit({ maxSize: MAP_BYTES }), async (c) => {
+    const key = c.get("key");
     const { release = "", file = "" } = c.req.query();
     if (!RELEASE.test(release) || !FILE.test(file))
       return c.json({ error: "release and file expected" }, 400);
