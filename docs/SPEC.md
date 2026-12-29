@@ -108,7 +108,6 @@ SETTINGS non_replicated_deduplication_window = 1000;
   utilisateur, par exemple un compte de sauvegarde en ligne. `trace` : une requête serveur.
 - `data` est plat : nombres, textes, booléens. Dans un `GROUP BY` ou un calcul, un champ se convertit toujours :
   `data.type::String`, `data.x::Nullable(Float64)`.
-- Une seconde table, `catalog`, gardera la description des événements (section 4, étape 3).
 
 ### Durées de conservation
 
@@ -202,9 +201,12 @@ Chaque élément se désactive par une option :
 
 ### Catalogue
 
-Le catalogue type les appels et sert de documentation aux agents. La commande `vigie catalog push`, lancée au
-déploiement, l'envoie à la base. Un événement absent du catalogue est accepté, puis signalé dans le tableau de bord :
-perdre une donnée est pire que la recevoir mal décrite.
+`defineCatalog` type les appels : TypeScript refuse un événement absent du catalogue ou un champ mal typé. Il ne fait rien
+à l'exécution : le catalogue et ses descriptions restent dans le code du projet, et le collecteur ne le connaît pas.
+Sans catalogue, tout nom et tout champ sont admis.
+
+Pour savoir quoi interroger, `vigie catalog <projet>` (section 7) liste ce que le projet a vraiment envoyé, sur 30 jours par défaut
+(`--since`).
 
 ### Relier navigateur et serveur
 
@@ -394,7 +396,7 @@ La commande `token` de l'image crée un jeton, dont seule l'empreinte est donné
 requêtes en lecture. `vigie login <url>` le lit sur l'entrée standard et le garde dans `~/.config/vigie/config.json`, lisible
 par son seul propriétaire ; il n'est envoyé qu'à cette adresse. `VIGIE_URL` et `VIGIE_TOKEN` le remplacent.
 
-Le SQL libre passe par un compte ClickHouse distinct : lecture seule, table `signals` et `catalog` uniquement, 10 s,
+Le SQL libre passe par un compte ClickHouse distinct : lecture seule, table `signals` uniquement, 10 s,
 500 Mo et 10 000 lignes par requête. L'essai a vérifié qu'il ne peut ni écrire, ni lire un fichier ou une adresse
 externe, ni relever ses propres limites.
 
@@ -479,5 +481,5 @@ Une instance qui doit modifier le cœur révèle un point d'extension manquant :
 ## 12. Suite
 
 - Sauvegarde et restauration documentées.
-- Catalogue décrit des événements, pages Audience, Performances et Explorateur.
+- Pages Audience, Performances et Explorateur.
 - Première publication des trois produits ([PUBLIER.md](PUBLIER.md)).
