@@ -57,6 +57,8 @@ export interface Platform {
 export const BATCH = 150;
 /** Bytes that may leave with a page that closes, all requests together: browsers refuse what goes past 64 KB. */
 const CLOSING_BYTES = 60_000;
+/** More, for a small batch only: the end of the session may come just after a page hidden with a long queue. */
+const LAST_BYTES = 2_000;
 /** Bytes per batch, its envelope aside: two full ones leave with the page. */
 const BATCH_BYTES = 28_000;
 /** Signals kept while nothing answers; the oldest go first. */
@@ -214,7 +216,7 @@ export class Core {
       if (closing) {
         const bytes = bytesOf(body);
         // Past the limit the browser would refuse it: it waits, in case the page comes back.
-        if (this.leaving + bytes > CLOSING_BYTES) return false;
+        if (this.leaving + bytes > CLOSING_BYTES + (bytes < LAST_BYTES ? LAST_BYTES : 0)) return false;
         this.leaving += size = bytes;
       }
       const { ok, status } = await this.platform.send(body, closing);
@@ -231,14 +233,15 @@ export class Core {
   /** Sends what waits, one batch after the other. False at the first failure, where it stops. */
   private async drain(): Promise<boolean> {
     try {
+      let ok = true;
       if (this.enabled) this.build();
       for (const batch of this.batches) {
         // The user may refuse while a batch travels: those that follow must not leave.
-        if (!this.enabled) break;
-        if (this.batches.includes(batch) && !(await this.deliver(batch, false))) return false;
+        if (!ok || !this.enabled) break;
+        if (this.batches.includes(batch)) ok = await this.deliver(batch, false);
       }
       if (!this.enabled) this.clear();
-      return true;
+      return ok;
     } catch {
       return false;
     }

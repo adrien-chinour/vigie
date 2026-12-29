@@ -167,3 +167,13 @@ it.each(wrongs.map((w) => [w]))("lets no exception out of a call with %o", async
     expect.arrayContaining(["session_start", "e", "m", "l"]),
   );
 });
+
+it("sends on, whatever the functions of the application return", async () => {
+  vi.stubGlobal("history", { pushState: () => {} });
+  vi.stubGlobal("location", { href: "http://x/", hostname: "x" });
+  const odd = () => 10n as never;
+  const vigie = createVigie({ ...options, route: odd, subject: odd, device: odd });
+  vigie.event("good");
+  await vigie.flush();
+  expect(batches()[0]?.signals.map((s) => s.name)).toContain("good");
+});

@@ -352,3 +352,30 @@ it("keeps under the limit of the browser when the page closes, the newest first,
   await later;
   expect(names().slice(before).flat()).toHaveLength(left);
 });
+
+it("forgets what was refused, even when the batch under way fails", async () => {
+  let on = true;
+  const { core, bodies, answers } = slowly(() => on);
+  core.add("event", "e");
+  const flush = core.flush();
+  on = false;
+  answers[0]!(false);
+  await flush;
+  on = true;
+  await core.flush();
+  expect(bodies).toHaveLength(1);
+});
+
+it("keeps room for the end of the session, just after a page hidden with a long queue", () => {
+  // Queues that fill the limit more or less exactly.
+  for (let old = 230; old < 330; old++) {
+    const { core, bodies, names } = slowly();
+    for (let i = 0; i < old; i++) core.add("event", "old", { data: { text: "x".repeat(LIMITS.text) } });
+    core.add("event", "o".repeat(LIMITS.name));
+    void core.flush(true);
+    core.add("event", "session_end");
+    void core.flush(true);
+    expect(names().flat(), `${old} signals`).toContain("session_end");
+    expect(bytes(bodies)).toBeLessThan(KEEPALIVE);
+  }
+});

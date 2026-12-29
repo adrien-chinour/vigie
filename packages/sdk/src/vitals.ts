@@ -41,13 +41,17 @@ export function watchVitals(report: (name: string, value: number) => void): () =
     type: string,
     read: (entry: PerformanceEntry) => void,
     options = {},
-  ): PerformanceObserver | null => {
+  ): (() => void) | null => {
     try {
       // Some browsers say nothing of a type they do not know.
       if (!PerformanceObserver.supportedEntryTypes.includes(type)) return null;
       const observer = new PerformanceObserver((list) => list.getEntries().forEach(read));
       observer.observe({ type, buffered: true, ...options });
-      return observer;
+      return () => {
+        // Measured, but not said yet.
+        observer.takeRecords().forEach(read);
+        observer.disconnect();
+      };
     } catch {
       // Not measured by this browser.
       return null;
@@ -71,7 +75,7 @@ export function watchVitals(report: (name: string, value: number) => void): () =
   return () => {
     if (done) return;
     done = true;
-    for (const observer of observers) observer?.disconnect();
+    for (const stop of observers) stop?.();
     const inp = interactionDelay(interactions.values());
     if (lcp !== undefined) report("web_vital_lcp", Math.round(lcp));
     if (cls !== undefined) report("web_vital_cls", Math.round(cls * 1000) / 1000);
