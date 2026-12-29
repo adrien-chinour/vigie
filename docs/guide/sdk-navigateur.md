@@ -28,7 +28,7 @@ lignes, voir [le relais](sdk-node.md#relayer-les-lots-du-navigateur). Créez un 
 |---|---|---|
 | `session_start` | À l'ouverture | `browser` et `os` (la famille seule), `touch`, `w`, `h`, `dpr`, `lang`, `referrer` (l'hôte du site d'avant, sans chemin) |
 | `session_end` | À la fermeture | `secs`, la durée de la visite |
-| `page_view` | À chaque changement de page, si `route` est donné | `path`, le gabarit de l'adresse |
+| `page_view` | Quand le gabarit de l'adresse change, si `route` est donné | `path`, le gabarit de l'adresse |
 | Une erreur | Exception ou promesse que personne n'a attrapée | Son nom, son message, sa pile, `caught: false` |
 | `web_vital_lcp`, `web_vital_inp` | Quand la page est masquée ou fermée | Des millisecondes |
 | `web_vital_cls` | De même, si la page a bougé | Un score |
@@ -46,7 +46,7 @@ createVigie({
 });
 ```
 
-Sans `session`, la page Audience reste vide. Les événements que vous envoyez vous-même ne changent pas.
+Sans `session`, la page Audience perd la durée des visites, leur provenance, les navigateurs, les langues et les écrans. Les événements que vous envoyez vous-même ne changent pas.
 
 ## Compter les pages vues
 
@@ -160,4 +160,4 @@ créé, et ce qui attendait est jeté. Voir aussi [Vie privée](vie-privee.md).
 
 - Un lot part toutes les 30 secondes, une seconde après une erreur, et quand la page est masquée ou fermée.
 - Une même erreur est envoyée 5 fois au plus par page, et 50 erreurs en tout.
-- 600 signaux attendent au plus quand rien ne répond ; les plus anciens partent d'abord.
+- 600 signaux attendent au plus quand rien ne répond ; au-delà, les plus anciens sont perdus.

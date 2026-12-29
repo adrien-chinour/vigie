@@ -136,7 +136,7 @@ Une variable (`Variable`) se déclare avec l'une de ces fonctions :
 | `toggle(nom)` | Une case | Un booléen |
 
 L'adresse d'une page vient de celle de son fichier, à partir de `dashboards/`. Un fichier nommé comme une page d'origine la
-remplace : `dashboards/events.tsx` remplace Événements partout, et `dashboards/shop/events.tsx`, avec `project: "shop"`, dans ce projet
+remplace : `dashboards/events.tsx`, avec `project: "*"`, remplace Événements partout, et `dashboards/shop/events.tsx`, avec `project: "shop"`, dans ce projet
 seulement. Les noms d'origine sont `home`, `audience`, `events`, `sessions`,
 `errors`, `performance` et `logs`.
 
@@ -275,12 +275,14 @@ réunit des `Stat` en un bandeau de la largeur de la page.
 | `signalColumns` | Les colonnes d'une ligne de type `SignalRow`, celles de `Logs` |
 
 `link` reçoit une destination, de type `Destination` : `project`, `dashboard`, `session`, `env`, `release`, `period`
-(`"1h"`, `"24h"`, `"7d"`, `"30d"`, `"90d"`) et `vars`. Ce que vous ne dites pas reste comme à l'écran.
+(`"1h"`, `"24h"`, `"7d"`, `"30d"`, `"90d"`) et `vars`. Ce que vous ne dites pas reste comme à l'écran, à deux exceptions près :
+changer de projet ramène à l'environnement `prod` et à toutes les versions ; changer de page, de projet ou ouvrir une session
+oublie les variables.
 
 `format`, de type `Format`, écrit dans la langue de l'instance : `count`, `compact`, `change`, `percent`, `duration`, `timing`,
 `score`, `clock`, `date`, `moment` et `ago`.
 
-Pour une page qui sert dans les deux langues, un titre peut être une fonction, de type `Label` : `title: (m) => m.sessions` prend le
+Pour une page qui sert dans les deux langues, le titre de la page et celui d'une variable peuvent être une fonction, de type `Label` : `title: (m) => m.sessions` prend le
 texte dans ceux de Vigie, de type `Messages`.
 
 `react`, `react-dom` et `recharts` s'importent directement. `@vigie/dashboards/ui` donne les composants

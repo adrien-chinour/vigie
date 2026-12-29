@@ -47,13 +47,19 @@ const vigie = createVigie({
 createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/api/vigie") return res.writeHead(404).end();
   let body = "";
-  for await (const chunk of req.setEncoding("utf8")) {
-    body += chunk;
-    if (body.length > 256 * 1024) return res.writeHead(413, { Connection: "close" }).end();
+  try {
+    for await (const chunk of req.setEncoding("utf8")) {
+      body += chunk;
+      if (body.length > 256 * 1024) return res.writeHead(413, { Connection: "close" }).end();
+    }
+  } catch {
+    return; // Le visiteur a coupé la connexion.
   }
   res.writeHead(await vigie.relay(body, req.socket.remoteAddress ?? "")).end();
 }).listen(8080);
 ```
+
+Le `try` compte : sans lui, une connexion coupée au milieu d'un envoi arrêterait votre serveur.
 
 Le second argument, l'adresse du visiteur, ne sert qu'à limiter son débit : elle n'est ni gardée ni envoyée. Derrière un proxy,
 donnez l'adresse que ce proxy vous transmet, sinon tous vos visiteurs partagent la même limite.
@@ -64,7 +70,7 @@ donnez l'adresse que ce proxy vous transmet, sinon tous vos visiteurs partagent 
 | 204 | Vigie n'est pas configurée, le lot est jeté |
 | 400, 413 | Lot mal formé ou trop gros ; le navigateur le jette |
 | 429 | Plus de 120 lots en 10 minutes pour cette adresse |
-| 503 | Vigie n'a pas répondu en 2 secondes ; le navigateur réessaiera |
+| 503 | Vigie n'a pas répondu en 2 secondes, ou a refusé la clé ; le navigateur réessaiera |
 
 Laissez cette route ouverte sans connexion si vos pages le sont : le SDK du navigateur n'envoie que des signaux.
 

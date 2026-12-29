@@ -16,7 +16,7 @@ curl -fsSL $base/.env.example -o .env
 ```
 
 Ouvrez `.env` et changez les trois mots de passe : `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_READER_PASSWORD` et `ADMIN_PASSWORD`.
-Faites-le maintenant : la base garde celui de son premier démarrage. Puis :
+Puis :
 
 ```sh
 docker compose up -d

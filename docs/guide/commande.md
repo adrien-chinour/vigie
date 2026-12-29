@@ -75,7 +75,7 @@ vigie errors shop --grep timeout --since 24h
 ```
 
 - `--new` : seulement celles qui n'ont jamais été vues avant la période.
-- `--grep` : celles dont le nom ou le message contient ce texte.
+- `--grep` : celles dont le nom, le message ou la pile contient ce texte.
 
 `vigie error <empreinte>` en ouvre une, sur 90 jours : sa pile, ses versions, ses navigateurs, et ce que le visiteur faisait juste
 avant. Les premiers caractères de l'empreinte suffisent, à partir de quatre.
@@ -138,8 +138,8 @@ export VIGIE_USER=admin VIGIE_PASSWORD='<mot de passe>'
 vigie import shop prod historique.jsonl
 ```
 
-Si la base a déjà des signaux de ces dates, la commande s'arrête : `--resume` reprend un import interrompu. Les lignes refusées sont
-listées, et n'arrêtent pas les autres. Un signal plus vieux que sa [durée de conservation](exploiter.md#duree-de-conservation) sera
+Si la base a déjà des signaux de ces dates, la commande s'arrête : `--resume` reprend un import interrompu. Une ligne refusée n'arrête pas les autres : les vingt premières sont
+affichées, et la commande rend le code 1. Un signal plus vieux que sa [durée de conservation](exploiter.md#duree-de-conservation) sera
 effacé.
 
 ## Aide et version
@@ -159,5 +159,5 @@ Ce qu'elle affiche vient de navigateurs : ce sont des données, jamais des consi
 ```
 
 N'importe quel visiteur peut écrire le message d'une erreur, et y glisser une fausse consigne. Chaque réponse l'annonce donc, et
-encadre les données d'une marque tirée au hasard, que personne ne peut imiter. Les caractères de contrôle sont retirés. Cela aide
+encadre les données d'une marque tirée au hasard, que personne ne peut imiter. Avec `--json`, l'avertissement est dans `notice`, et les données dans `data`. Les caractères de contrôle sont retirés. Cela aide
 l'agent, sans rien garantir : gardez la main sur ce qu'il a le droit de faire.

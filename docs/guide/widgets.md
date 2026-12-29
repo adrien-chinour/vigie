@@ -13,8 +13,7 @@ l'application Claude fabrique le widget.
 
 1. Ouvrez un tableau de bord, avec la période et les choix que le widget doit garder.
 2. Touchez le bouton au téléphone, en haut de la page.
-3. Cochez les panneaux à montrer, huit au plus. Les chiffres et les courbes sont cochés d'avance ; un tableau de lignes ne l'est
-   jamais, car il parle souvent de personnes. Un panneau `Logs` n'est pas proposé.
+3. Cochez les panneaux à montrer, huit au plus. Les quatre premiers sont cochés d'avance ; un tableau de lignes ne l'est jamais, car il parle souvent de personnes. Un panneau `Logs` n'est pas proposé.
 4. Créez l'adresse, puis scannez le QR code avec le téléphone.
 5. Copiez le message affiché et collez-le dans une nouvelle conversation de l'application Claude.
 

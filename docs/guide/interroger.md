@@ -59,7 +59,8 @@ sql`SELECT count() AS orders FROM signals WHERE name = 'order_paid' AND ${filter
 sql`SELECT ${bucket} AS t, count() AS orders FROM signals WHERE name = 'order_paid' AND ${filters} GROUP BY t`
 ```
 
-Une tranche sans signal est absente du résultat ; `TimeSeries` la dessine à zéro.
+Une tranche sans signal est absente du résultat. `TimeSeries` la dessine à zéro en barres ou en aires, et laisse un trou dans une
+ligne.
 
 `${history}` regarde tout ce qui est gardé. Avec `${period}`, il compte par exemple les appareils jamais vus avant la période, ceux
 dont tous les signaux y tombent :
