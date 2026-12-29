@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Commencer, documentation de Vigie</title>
+    <meta name="description" content="D'un dossier vide au premier signal affiché, en moins de dix minutes. Tout tourne sur votre machine." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./" aria-current="page">Commencer</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#lancer-vigie">1. Lancer Vigie</a></li><li><a href="#donner-une-cle-a-un-projet">2. Donner une clé à un projet</a></li><li><a href="#envoyer-un-premier-signal">3. Envoyer un premier signal</a></li><li><a href="#le-voir">4. Le voir</a></li><li><a href="#la-suite">La suite</a></li></ul></nav>
+        <main id="contenu">
+<h1>Commencer</h1>
+<p>D&#39;un dossier vide au premier signal affiché, en moins de dix minutes. Tout tourne sur votre machine.</p>
+<p>Il vous faut Docker avec Compose, et Node 22 ou plus pour envoyer le premier signal.</p>
+<h2 id="lancer-vigie">1. Lancer Vigie</h2>
+<p>Deux fichiers suffisent : l&#39;un décrit Vigie et sa base ClickHouse, l&#39;autre contient vos réglages.</p>
+<pre class="mono" tabindex="0"><code>mkdir vigie &amp;&amp; cd vigie
+base=https://raw.githubusercontent.com/adrien-chinour/vigie/main/example
+curl -fsSLO $base/compose.yaml
+curl -fsSL $base/.env.example -o .env
+</code></pre>
+<p>Ouvrez <code>.env</code> et changez les trois mots de passe : <code>CLICKHOUSE_PASSWORD</code>, <code>CLICKHOUSE_READER_PASSWORD</code> et <code>ADMIN_PASSWORD</code>.
+Faites-le maintenant : la base garde celui de son premier démarrage. Puis :</p>
+<pre class="mono" tabindex="0"><code>docker compose up -d
+</code></pre>
+<p>Vigie répond sur <a href="http://localhost:3100">http://localhost:3100</a>. Connectez-vous avec <code>ADMIN_USER</code> et <code>ADMIN_PASSWORD</code>. L&#39;accueil est vide : aucun
+projet n&#39;a encore écrit.</p>
+<blockquote>
+<p>Le port 3100 est déjà pris ? Changez <code>PORT</code> dans <code>.env</code>, relancez <code>docker compose up -d</code>, et remplacez 3100 par ce port dans
+toute la suite.</p>
+</blockquote>
+<h2 id="donner-une-cle-a-un-projet">2. Donner une clé à un projet</h2>
+<p>Chaque projet écrit avec sa propre clé. Celle-ci est pour le projet <code>shop</code>, dans l&#39;environnement <code>prod</code> :</p>
+<pre class="mono" tabindex="0"><code>docker compose run --rm --no-deps vigie key shop prod
+</code></pre>
+<p>La commande affiche deux lignes :</p>
+<pre class="mono" tabindex="0"><code>VIGIE_KEY=&lt;la clé&gt;
+VIGIE_KEYS+=shop:prod:&lt;son empreinte&gt;
+</code></pre>
+<p>La première ira dans votre projet, à l&#39;étape suivante. De la seconde, copiez ce qui suit <code>+=</code> dans la ligne <code>VIGIE_KEYS</code> de
+<code>.env</code> :</p>
+<pre class="mono" tabindex="0"><code>VIGIE_KEYS=shop:prod:&lt;son empreinte&gt;
+</code></pre>
+<p>Pour un deuxième projet, ajoutez son empreinte à la suite, après une virgule. Vigie ne garde que des empreintes : une clé
+perdue se remplace, elle ne se retrouve pas.</p>
+<p>Relancez pour que Vigie lise la clé :</p>
+<pre class="mono" tabindex="0"><code>docker compose up -d
+</code></pre>
+<h2 id="envoyer-un-premier-signal">3. Envoyer un premier signal</h2>
+<p>Dans un autre dossier, qui tient lieu de projet :</p>
+<pre class="mono" tabindex="0"><code>mkdir ../shop &amp;&amp; cd ../shop
+npm init -y
+npm install @adrien-chinour/vigie
+</code></pre>
+<p>Créez-y un fichier <code>.env</code>, avec la clé de l&#39;étape 2 :</p>
+<pre class="mono" tabindex="0"><code>VIGIE_URL=http://localhost:3100
+VIGIE_KEY=&lt;la clé&gt;
+</code></pre>
+<p>Et un fichier <code>premier.mjs</code> :</p>
+<pre class="mono" tabindex="0"><code>import { createVigie } from &quot;@adrien-chinour/vigie/node&quot;;
+
+const vigie = createVigie({
+  release: &quot;1.0.0&quot;,
+  endpoint: process.env.VIGIE_URL,
+  key: process.env.VIGIE_KEY,
+});
+
+vigie.event(&quot;order_paid&quot;, { total: 42 });
+vigie.log.warn(&quot;save_retry&quot;, { attempt: 2 });
+await vigie.flush();
+</code></pre>
+<p>Lancez-le :</p>
+<pre class="mono" tabindex="0"><code>node --env-file=.env premier.mjs
+</code></pre>
+<p>Rien ne s&#39;affiche, et c&#39;est voulu : le SDK ne gêne jamais le programme qui l&#39;utilise, même quand Vigie ne répond pas.</p>
+<h2 id="le-voir">4. Le voir</h2>
+<p>Rechargez <a href="http://localhost:3100">http://localhost:3100</a> : le projet <code>shop</code> est apparu. Ouvrez-le, puis la page <strong>Events</strong> : <code>order_paid</code> y est
+compté une fois. La page <strong>Logs</strong> montre <code>save_retry</code>.</p>
+<p>Rien n&#39;apparaît ? Dans cet ordre :</p>
+<ol>
+<li><code>docker compose ps</code>, dans le dossier de Vigie : les deux services doivent tourner.</li>
+<li>La clé de <code>shop/.env</code> et l&#39;empreinte de <code>vigie/.env</code> doivent venir du même appel à <code>key</code>.</li>
+<li><code>VIGIE_URL</code> doit porter le port choisi dans <code>vigie/.env</code>.</li>
+<li>Vigie doit avoir été relancée après l&#39;ajout de l&#39;empreinte.</li>
+</ol>
+<p>L&#39;interface est en anglais. Pour l&#39;avoir en français, ajoutez <code>VIGIE_LOCALE: fr</code> sous <code>environment</code>, dans <code>compose.yaml</code>, et
+relancez <code>docker compose up -d</code>.</p>
+<h2 id="la-suite">La suite</h2>
+<ul>
+<li><strong>Brancher votre application.</strong> Dans un navigateur, le SDK relève seul les visites, les erreurs et les temps de chargement.
+Il passe par votre serveur, qui garde la clé : voir <a href="https://github.com/adrien-chinour/vigie/blob/main/packages/sdk/README.md">le SDK</a>.</li>
+<li><strong>Écrire un tableau de bord</strong> en React et SQL : voir
+<a href="https://github.com/adrien-chinour/vigie#vos-tableaux-de-bord">vos tableaux de bord</a>.</li>
+<li><strong>Interroger depuis un terminal</strong>, vous ou un agent : voir
+<a href="https://github.com/adrien-chinour/vigie#la-commande-vigie">la commande <code>vigie</code></a>.</li>
+</ul>
+<p>Avant d&#39;ouvrir Vigie à d&#39;autres que vous, mettez-la derrière du HTTPS : le compte d&#39;administration passe en clair sinon.
+Pour tout arrêter, <code>docker compose down</code> ; vos données restent, sauf si vous ajoutez <code>--volumes</code>.</p>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/commencer.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

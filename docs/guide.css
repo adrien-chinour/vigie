@@ -1,0 +1,189 @@
+/* Added to the style sheet of the presentation page, whose colours and fonts it uses. */
+html {
+  scroll-padding-top: 24px;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+}
+.skip:focus {
+  left: 12px;
+  top: 12px;
+  z-index: 1;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--pop);
+}
+.guide {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 720px) 220px;
+  grid-template-areas: "menu main inside";
+  justify-content: space-between;
+  gap: 24px 48px;
+  padding: 24px 0 96px;
+}
+.guide > main {
+  grid-area: main;
+}
+.menu {
+  grid-area: menu;
+}
+.inside {
+  grid-area: inside;
+}
+.menu,
+.inside {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  /* Room for the focus ring. */
+  padding: 3px;
+}
+.menu a,
+.inside a {
+  display: block;
+  padding: 7px 12px;
+  border-radius: 10px;
+  color: var(--dim);
+  text-decoration: none;
+}
+.menu a:hover,
+.inside a:hover {
+  color: var(--ink);
+}
+.menu a[aria-current] {
+  background: color-mix(in oklab, var(--event) 18%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.inside {
+  font-size: 15px;
+}
+.inside h2 {
+  padding: 7px 12px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+main h1 {
+  font-size: clamp(34px, 5vw, 48px);
+  line-height: 1.08;
+}
+main h2 {
+  padding-top: 32px;
+  font-size: 26px;
+  line-height: 1.2;
+}
+main h3 {
+  padding-top: 12px;
+  font-size: 19px;
+}
+main > * + * {
+  margin-top: 18px;
+}
+main {
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+main ul,
+main ol {
+  margin-bottom: 0;
+  padding-left: 1.4em;
+}
+main ul {
+  list-style: disc;
+}
+main li + li {
+  margin-top: 8px;
+}
+main :not(pre) > code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--soft);
+  font:
+    0.86em Mono,
+    ui-monospace,
+    monospace;
+}
+main blockquote {
+  margin-inline: 0;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--card) 84%, transparent);
+}
+main pre {
+  padding: 16px 20px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: #0c1d29;
+  color: #c9d9e1;
+  font-size: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+main pre code {
+  font: inherit;
+}
+.code {
+  position: relative;
+}
+/* Its own line: over the code, it would hide the end of a command. */
+.code pre {
+  padding-top: 44px;
+}
+.code button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: #1b3747;
+  color: #e3edf2;
+  font-size: 14px;
+}
+.code button:hover {
+  background: #23536b;
+}
+.edit {
+  padding-top: 32px;
+  font-size: 15px;
+}
+@media (max-width: 1160px) {
+  .guide {
+    grid-template-columns: 180px minmax(0, 720px);
+    grid-template-areas: "menu inside" "menu main";
+    grid-template-rows: auto 1fr;
+    justify-content: start;
+  }
+  .inside {
+    position: static;
+    max-height: none;
+  }
+}
+@media (max-width: 760px) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "menu" "inside" "main";
+    grid-template-rows: none;
+    padding-top: 0;
+  }
+  .menu {
+    position: static;
+    max-height: none;
+  }
+  .menu ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media print {
+  .menu,
+  .inside,
+  .code button {
+    display: none;
+  }
+}
