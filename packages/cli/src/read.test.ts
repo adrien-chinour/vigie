@@ -67,6 +67,7 @@ it.each([
   [["logs", "demo", "--limit", "0"], /--limit/],
   [["errors", "demo", "--wrong"], /--wrong/],
   [["error", "' OR 1"], /fingerprint/],
+  [["status", "--project", "demo"], /--project/],
 ])("explains a wrong command: %j", async (args, message) => {
   await expect(read(args, answering([]))).rejects.toThrow(UsageError);
   await expect(read(args, answering([]))).rejects.toThrow(message);

@@ -54,7 +54,7 @@ l'environnement, qui l'emporte :
 | Option | Rôle | Par défaut |
 |---|---|---|
 | `--since` | La période jusqu'à maintenant : `90m`, `24h`, `7d` | Selon la commande |
-| `--env` | L'environnement | `prod` |
+| `--env` | L'environnement | `prod` ; tous pour `vigie error` |
 | `--release` | Une seule version | Toutes |
 | `--json` | Une réponse pour un programme : `{ "notice": …, "data": … }` | Du texte |
 
@@ -79,6 +79,16 @@ vigie errors shop --grep timeout --since 24h
 
 `vigie error <empreinte>` en ouvre une, sur 90 jours : sa pile, ses versions, ses navigateurs, et ce que le visiteur faisait juste
 avant. Les premiers caractères de l'empreinte suffisent, à partir de quatre.
+
+L'erreur est cherchée dans tous les projets et environnements. Si elle est présente à plusieurs endroits, la commande les liste, avec ce
+qu'il faut taper pour ouvrir chacune :
+
+```sh
+vigie error 3f9a1c0b7d2e4a68 --project shop --env staging
+```
+
+- `--project` : seulement ce projet.
+- `--env` : seulement cet environnement ; sans cette option, `vigie error` les regarde tous.
 
 ## vigie session
 

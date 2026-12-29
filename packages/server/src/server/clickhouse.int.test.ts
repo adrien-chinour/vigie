@@ -519,6 +519,45 @@ it("counts visitors, visits and pages as by hand", async () => {
   expect(await read(entryPages, pageless)).toEqual([]);
 });
 
+it("opens an error found in several places, once told which one", async () => {
+  const signals: Batch["signals"] = [
+    { t: Date.now(), kind: "error", name: "Error", message: "everywhere", stack: "Error\n at f (a.js:1:2)" },
+  ];
+  for (const key of ["audience", "audience-dev", "perf-dev"])
+    expect((await send({ id: `batch-${key}`, release: "9.0.0", signals }, key)).status).toBe(202);
+  const [{ fingerprint } = { fingerprint: "" }] = await read<{ fingerprint: string }>(
+    sql`SELECT DISTINCT fingerprint FROM signals WHERE message = 'everywhere' AND ${period}`,
+  );
+  const ask: Ask = (query) => run(query);
+  const open = async (...args: string[]) =>
+    (JSON.parse(await vigieRead(["error", fingerprint, "--json", ...args], ask)) as { data: unknown }).data;
+
+  expect(await open()).toHaveLength(3);
+  const list = await vigieRead(["error", fingerprint], ask);
+  expect(list).toContain(`vigie error ${fingerprint} --project perf --env dev`);
+  // What the list says to type opens one.
+  expect(await open("--project", "audience", "--env", "dev")).toMatchObject({
+    project: "audience",
+    env: "dev",
+  });
+  expect(await open("--env", "prod")).toMatchObject({ project: "audience", env: "prod" });
+  expect(await open("--env", "dev")).toHaveLength(2);
+  // Alone in its project, though not in the default environment: no need to say it.
+  expect(await open("--project", "perf")).toMatchObject({ project: "perf", env: "dev" });
+  expect(await open("--env", "staging")).toBeNull();
+  // A period that was typed goes with the command to type.
+  expect(await vigieRead(["error", fingerprint, "--since", "365d"], ask)).toContain("--env dev --since 365d");
+
+  // In one place only, and not the default environment.
+  const alone = signals.map((s) => ({ ...s, name: "AloneError" }));
+  await send({ id: "batch-alone", release: "9.0.0", signals: alone }, "perf-dev");
+  const [one] = await read<{ fingerprint: string }>(
+    sql`SELECT DISTINCT fingerprint FROM signals WHERE name = 'AloneError' AND ${period}`,
+  );
+  const opened = JSON.parse(await vigieRead(["error", one!.fingerprint, "--json"], ask)) as { data: unknown };
+  expect(opened.data).toMatchObject({ project: "perf", env: "dev" });
+});
+
 it("reads the stacks of a build with the map its server sent", async () => {
   const map = {
     version: 3,

@@ -383,7 +383,7 @@ est le même partout.
 |---|---|
 | `vigie status` | État de chaque projet sur 24 h : volume, erreurs, dernière réception |
 | `vigie errors <projet> [--new] [--grep]` | Groupes d'erreurs, versions, première et dernière fois |
-| `vigie error <empreinte>` | Pile, navigateurs, et ce qui a précédé l'erreur dans sa session |
+| `vigie error <empreinte> [--project] [--env]` | Pile, navigateurs, et ce qui a précédé l'erreur dans sa session |
 | `vigie session <id>` | Chronologie complète |
 | `vigie logs <projet> [--level] [--grep]` | Lignes de journal |
 | `vigie perf <projet>` | Web Vitals et leur verdict, puis opérations du serveur les plus coûteuses |
