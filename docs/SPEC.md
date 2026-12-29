@@ -107,7 +107,8 @@ SETTINGS non_replicated_deduplication_window = 1000;
 - `device` : appareil. `session` : chargement de page. `subject` : identifiant opaque qui relie les appareils d'un même
   utilisateur, par exemple un compte de sauvegarde en ligne. `trace` : une requête serveur.
 - `data` est plat : nombres, textes, booléens. Dans un `GROUP BY` ou un calcul, un champ se convertit toujours :
-  `data.type::String`, `data.x::Nullable(Float64)`.
+  `data.type::String`, `toFloat64OrNull(data.x::String)`. Une conversion stricte (`::Float64`, `::Bool`) ferait échouer toute la
+  requête à la première valeur d'un autre type, qu'un visiteur peut envoyer.
 
 ### Durées de conservation
 
@@ -294,7 +295,7 @@ export default defineDashboard({
       <Grid cols={3}>
         <Stat title="Commandes" query={sql`SELECT count() AS orders ${orders}`} />
         <TimeSeries title="Par jour" span={2} query={sql`SELECT ${bucket} AS t, count() AS orders ${orders} GROUP BY t`} />
-        <Panel title="Carte" span={3} query={sql<Point>`SELECT data.lat::Float64 AS lat, … ${orders}`}>
+        <Panel title="Carte" span={3} query={sql<Point>`SELECT toFloat64OrNull(data.lat::String) AS lat, … ${orders}`}>
           {(rows) => <OrderMap points={rows} />}
         </Panel>
       </Grid>

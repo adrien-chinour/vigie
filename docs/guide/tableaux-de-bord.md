@@ -69,12 +69,12 @@ function Orders({ country, large }: { country: string; large: boolean }) {
   const orders = sql<never>`
     FROM signals WHERE name = 'order_paid' AND ${filters}
     ${country ? sql`AND data.country::String = ${country}` : sql``}
-    ${large ? sql`AND data.total::Float64 > 100` : sql``}`;
+    ${large ? sql`AND toFloat64OrNull(data.total::String) > 100` : sql``}`;
   return (
     <Grid cols={3}>
       <Stats>
         <Stat title="Commandes" query={sql`SELECT count() AS n ${orders}`} better="up" />
-        <Stat title="Recette" query={sql`SELECT sum(data.total::Float64) AS n ${orders}`} unit={euros} better="up" />
+        <Stat title="Recette" query={sql`SELECT sum(toFloat64OrNull(data.total::String)) AS n ${orders}`} unit={euros} better="up" />
       </Stats>
       <TimeSeries
         title="Dans le temps"
@@ -85,12 +85,12 @@ function Orders({ country, large }: { country: string; large: boolean }) {
       <Table
         title="Dernières commandes"
         span={3}
-        query={sql<{ at: number; total: number; session: string }>`
-          SELECT toUnixTimestamp64Milli(received_at) AS at, data.total::Float64 AS total, session
+        query={sql<{ at: number; total: number | null; session: string }>`
+          SELECT toUnixTimestamp64Milli(received_at) AS at, toFloat64OrNull(data.total::String) AS total, session
           ${orders} ORDER BY received_at DESC LIMIT 20`}
         columns={{
           at: { label: "Date", right: false, render: (row) => format.moment(row.at) },
-          total: { label: "Total", right: true, render: (row) => euros(row.total) },
+          total: { label: "Total", right: true, render: (row) => (row.total === null ? "—" : euros(row.total)) },
           session: {
             label: "Visite",
             render: (row) => row.session && <Link to={link({ session: row.session })}>Voir</Link>,
@@ -207,7 +207,7 @@ function Panels() {
       <Histogram
         title="Articles par commande"
         name="Commandes"
-        query={sql`SELECT data.items::Float64 AS items, count() AS n ${paid} GROUP BY items`}
+        query={sql`SELECT toFloat64OrNull(data.items::String) AS items, count() AS n ${paid} AND isNotNull(items) GROUP BY items`}
       />
       <Heatmap
         title="Jour et heure"

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { ClickHouse } from "./clickhouse.ts";
 import { fingerprint } from "./ingest.ts";
-import { Maps, parseMap } from "./maps.ts";
+import { Budget, Maps, parseMap } from "./maps.ts";
 
 // Columns 0 and 10 of the only line: line 2 of game.ts, then line 1 of a library.
 const map = JSON.stringify({
@@ -65,4 +65,46 @@ it("shows a long line of code without half of an emoji", async () => {
 
 it("refuses what is not a source map", () => {
   for (const wrong of ["null", "{}", '{"version":3}', "x"]) expect(() => parseMap(wrong)).toThrow();
+});
+
+const frames = (count: number, file: (i: number) => string) =>
+  Array.from({ length: count }, (_, i) => `    at https://game.test/assets/${file(i)}:1:3`);
+
+it("looks for a few files only in a batch, and leaves the other lines as they are", async () => {
+  const { maps, query } = setup([]);
+  const budget = new Budget();
+  for (let n = 0; n < 5; n++) {
+    const stack = frames(40, (i) => `f${n}-${i}.js`).join("\n");
+    expect(await maps.read("game", "1", stack, budget)).toBe(stack);
+  }
+  expect(query.mock.calls.length).toBeLessThanOrEqual(5);
+  // Another batch has its own.
+  await maps.read("game", "1", frames(1, () => "other.js")[0]!, new Budget());
+  expect(query.mock.lastCall).toEqual([expect.any(String), expect.objectContaining({ file: "other.js" })]);
+});
+
+it("does not read again and again more maps than it keeps", async () => {
+  const { maps, query } = setup();
+  const lines = frames(48, (i) => `f${i % 4}.js`);
+  const read = (await maps.read("game", "1", lines.join("\n"))).split("\n").filter((l) => !l.includes(">"));
+  expect(query.mock.calls.length).toBeLessThanOrEqual(5);
+  expect(read).toHaveLength(48);
+  expect(read[0]).toBe("    at src/game.ts:2:3");
+  // Those it could not translate any more came through unchanged.
+  const left = read.filter((l) => !l.includes("src/game.ts"));
+  expect(left.length).toBeGreaterThan(0);
+  expect(lines).toEqual(expect.arrayContaining(left));
+});
+
+it("translates the top of an endless stack, and a bounded number of lines in a batch", async () => {
+  const { maps } = setup();
+  const budget = new Budget();
+  const translated = async () => {
+    const read = await maps.read("game", "1", frames(200, () => "f.js").join("\n"), budget);
+    return read.split("\n").filter((l) => l.includes("src/game.ts")).length;
+  };
+  expect(await translated()).toBe(50);
+  let all = 50;
+  for (let i = 0; i < 30; i++) all += await translated();
+  expect(all).toBe(500);
 });
