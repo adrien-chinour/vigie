@@ -188,3 +188,18 @@ it("types the events of the catalog", () => {
   vigie.event("built", { type: "port", level: "2" });
   expect(core.pending).toBe(5);
 });
+
+it("never cuts an emoji in two", async () => {
+  const { core, sent } = setup();
+  const vigie = reporter(core);
+  const long = (max: number) => `${"x".repeat(max - 1)}🌊`;
+  vigie.event(long(LIMITS.name), { text: long(LIMITS.text), short: "🌊" });
+  vigie.log.info("l", { message: long(LIMITS.message) });
+  vigie.error(Object.assign(new Error(long(LIMITS.message)), { stack: long(LIMITS.stack) }));
+  await core.flush();
+  expect(JSON.stringify(sent)).not.toMatch(/\\ud/);
+  expect(sent[0]?.signals[0]).toMatchObject({
+    name: "x".repeat(LIMITS.name - 1),
+    data: { text: "x".repeat(LIMITS.text - 1), short: "🌊" },
+  });
+});

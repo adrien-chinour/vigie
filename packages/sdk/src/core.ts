@@ -1,5 +1,5 @@
 import type { Batch, Data, Kind, Level, Signal, Source, Value } from "./protocol.ts";
-import { LIMITS } from "./protocol.ts";
+import { cut, LIMITS } from "./protocol.ts";
 
 type FieldType = "string" | "number" | "boolean" | "string?" | "number?" | "boolean?";
 type TypeOf<F> = F extends `string${string}` ? string : F extends `number${string}` ? number : boolean;
@@ -63,8 +63,6 @@ export const FLUSH_EVERY = 30_000;
 export const ERROR_DELAY = 1_000;
 const SAME_ERROR = 5;
 const ALL_ERRORS = 50;
-
-const cut = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
 
 function clean(extra: Extra | undefined): Data | undefined {
   if (!extra) return undefined;

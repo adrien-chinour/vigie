@@ -1,4 +1,5 @@
 import { SourceMap } from "node:module";
+import { cut } from "@adrien-chinour/vigie/protocol";
 import type { ClickHouse } from "./clickhouse.ts";
 
 /** Maps kept parsed: the one of a large application takes tens of megabytes. */
@@ -123,7 +124,7 @@ export class Maps {
       const { sources, sourcesContent } = map!.payload;
       const code = sourcesContent?.[sources.indexOf(originalSource)]?.split("\n")[originalLine]?.trim();
       if (!code) continue;
-      lines.push(`        > ${code.slice(0, CODE)}`);
+      lines.push(`        > ${cut(code, CODE)}`);
       shown++;
     }
     return lines.join("\n");

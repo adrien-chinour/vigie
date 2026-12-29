@@ -60,3 +60,24 @@ it.each([
 ])("refuses an envelope with %s", (_, batch) => {
   expect(() => parseBatch(batch)).toThrow(InvalidBatch);
 });
+
+it("leaves no half of an emoji, cut here or by an SDK already published", () => {
+  const long = (max: number) => `${"x".repeat(max - 1)}🌊`;
+  const [cutHere, cutThere] = parse([
+    {
+      ...event,
+      message: long(LIMITS.message),
+      stack: long(LIMITS.stack),
+      data: { text: long(LIMITS.text), ok: 1 },
+    },
+    { ...event, name: "a\ud83c", message: "b\ud83c", stack: "c\udf0a", data: { text: "d\ud83c" } },
+  ]).signals;
+  expect(cutHere).toEqual({
+    ...event,
+    message: "x".repeat(LIMITS.message - 1),
+    stack: "x".repeat(LIMITS.stack - 1),
+    data: { text: "x".repeat(LIMITS.text - 1), ok: 1 },
+  });
+  expect(cutThere?.name).toMatch(/^a/);
+  expect(JSON.stringify(cutThere)).not.toMatch(/\\ud/);
+});

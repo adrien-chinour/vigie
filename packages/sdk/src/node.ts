@@ -1,6 +1,6 @@
 import type { Catalog, Extra, Options, Reporter } from "./core.ts";
 import { Core, randomId, reporter } from "./core.ts";
-import { LIMITS } from "./protocol.ts";
+import { cut, LIMITS } from "./protocol.ts";
 
 export { defineCatalog } from "./core.ts";
 export type { Catalog, Extra, Reporter } from "./core.ts";
@@ -88,7 +88,7 @@ export function createVigie<const C extends Catalog = Catalog>(options: NodeOpti
         const data = Object.fromEntries(
           Object.entries(extra ?? {}).filter((e) => e[1] !== undefined),
         ) as Record<string, string>;
-        core.add("span", name.slice(0, LIMITS.name), { value: Math.round(ms * 10) / 10, data, ...scope });
+        core.add("span", cut(name, LIMITS.name), { value: Math.round(ms * 10) / 10, data, ...scope });
       } catch {
         // Never the application's problem.
       }
