@@ -1,5 +1,5 @@
 import type { Catalog, Extra, Options, Reporter } from "./core.ts";
-import { clean, Core, randomId, reporter } from "./core.ts";
+import { clean, Core, randomId, reporter, safe } from "./core.ts";
 import { cut, LIMITS } from "./protocol.ts";
 
 export { defineCatalog } from "./core.ts";
@@ -49,9 +49,14 @@ export interface NodeVigie<C extends Catalog> extends ServerReporter<C> {
 }
 
 function header(headers: Headers_, name: string): string | undefined {
-  const value =
-    typeof headers.get === "function" ? headers.get(name) : (headers as Record<string, unknown>)[name];
-  return typeof value === "string" && ID.test(value) ? value : undefined;
+  try {
+    const value =
+      typeof headers.get === "function" ? headers.get(name) : (headers as Record<string, unknown>)[name];
+    return typeof value === "string" && ID.test(value) ? value : undefined;
+  } catch {
+    // No headers, or not readable: a request without a session.
+    return undefined;
+  }
 }
 
 export function createVigie<const C extends Catalog = Catalog>(options: NodeOptions<C>): NodeVigie<C> {
@@ -83,18 +88,17 @@ export function createVigie<const C extends Catalog = Catalog>(options: NodeOpti
   );
 
   const serverReporter = (scope: { session?: string; trace?: string } = {}): ServerReporter<C> => {
-    const timing = (name: string, ms: number, extra?: Extra): void => {
-      try {
+    const timing = (name: string, ms: number, extra?: Extra): void =>
+      safe(() => {
         const data = clean(extra) ?? {};
         core.add("span", cut(name, LIMITS.name), { value: Math.round(ms * 10) / 10, data, ...scope });
-      } catch {
-        // Never the application's problem.
-      }
-    };
+      });
     return {
       ...reporter<C>(core, scope),
       timing,
-      async span(name, job, data) {
+      async span<T>(name: string, job: () => T | Promise<T>, data?: Extra) {
+        // Nothing to time. An error of the job is the application's, this one would be ours.
+        if (typeof job !== "function") return undefined as T;
         const start = performance.now();
         let ok = false;
         try {
@@ -102,7 +106,7 @@ export function createVigie<const C extends Catalog = Catalog>(options: NodeOpti
           ok = true;
           return result;
         } finally {
-          timing(name, performance.now() - start, { ...data, ok });
+          safe(() => timing(name, performance.now() - start, { ...data, ok }));
         }
       },
     };
@@ -126,6 +130,7 @@ export function createVigie<const C extends Catalog = Catalog>(options: NodeOpti
       // Not configured: the browser must drop its batch, not keep it for later.
       if (!url) return 204;
       if (limited(client)) return 429;
+      if (typeof body !== "string") return 400;
       if (Buffer.byteLength(body) > LIMITS.bytes) return 413;
       let batch: unknown;
       try {

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { Extra } from "./node.ts";
 import { createVigie } from "./node.ts";
 import type { Batch } from "./protocol.ts";
-import { LIMITS } from "./protocol.ts";
+import { LEVELS, LIMITS } from "./protocol.ts";
 
 function setup(over: { key?: string | undefined; status?: number; fail?: boolean } = {}) {
   const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
@@ -92,4 +92,51 @@ it("drops the values JSON refuses from a duration, and sends the rest", async ()
     ["timing", { text }],
     ["span", { text, ok: true }],
   ]);
+});
+
+const wrongs = [null, undefined, {}, 10n, Object.create(null)] as never[];
+it.each(wrongs.map((w) => [w]))("lets no exception out of a call with %o", async (wrong) => {
+  const { vigie } = setup();
+  for (const calls of [vigie, vigie.request(wrong)]) {
+    calls.event(wrong, wrong);
+    calls.error(wrong, wrong);
+    calls.metric(wrong, wrong, wrong);
+    calls.metric("m", 1, wrong);
+    calls.timing(wrong, wrong, wrong);
+    calls.timing("t", 1, wrong);
+    for (const level of LEVELS) {
+      calls.log[level](wrong, wrong);
+      calls.log[level]("l", wrong);
+    }
+    await calls.span(wrong, wrong, wrong);
+    expect(await calls.span("s", () => 42, wrong)).toBe(42);
+  }
+  expect(await vigie.relay(wrong, wrong)).toBe(400);
+  expect(await vigie.sourceMaps(wrong)).toBe(0);
+  await vigie.flush();
+});
+
+it("lets no exception out of data whose reading fails", async () => {
+  const { vigie } = setup();
+  const trap = {
+    get x(): string {
+      throw new Error("trap");
+    },
+  };
+  vigie.event("e", trap);
+  vigie.log.info("l", trap);
+  vigie.timing("t", 1, trap);
+  expect(await vigie.span("s", () => 42, trap)).toBe(42);
+  const headers = { get: () => trap.x };
+  vigie.request(headers).log.info("l");
+});
+
+it("gives no session to a request without headers", async () => {
+  const { vigie, batches } = setup();
+  vigie.request(undefined as never).log.info("read", null as never);
+  await vigie.flush();
+  const [signal] = batches()[0]?.signals ?? [];
+  expect(signal).toMatchObject({ name: "read", trace: expect.any(String) as string });
+  expect(signal).not.toHaveProperty("session");
+  expect(signal?.data ?? {}).toEqual({});
 });

@@ -240,15 +240,17 @@ export class Core {
   }
 }
 
+/** Runs what an application asked. A failure here is never its problem. */
+export function safe(job: () => void): void {
+  try {
+    job();
+  } catch {
+    // Said nowhere: the SDK does not report itself.
+  }
+}
+
 /** The calls an application makes. `scope` is set on every signal: the session and trace of a request. */
 export function reporter<C extends Catalog>(core: Core, scope: Partial<Signal> = {}): Reporter<C> {
-  const safe = (job: () => void): void => {
-    try {
-      job();
-    } catch {
-      // Never the application's problem.
-    }
-  };
   const add = (kind: Kind, name: string, extra: Extra | undefined, rest: Partial<Signal> = {}): void =>
     safe(() => {
       const data = clean(extra);
@@ -256,13 +258,14 @@ export function reporter<C extends Catalog>(core: Core, scope: Partial<Signal> =
     });
   const log =
     (level: Level) =>
-    (name: string, extra: Extra & { message?: string } = {}): void => {
-      const { message, ...data } = extra;
-      add("log", name, data, {
-        level,
-        ...(message && typeof message === "string" ? { message: cut(message, LIMITS.message) } : {}),
+    (name: string, extra?: Extra & { message?: string }): void =>
+      safe(() => {
+        const { message, ...data } = extra ?? {};
+        add("log", name, data, {
+          level,
+          ...(message && typeof message === "string" ? { message: cut(message, LIMITS.message) } : {}),
+        });
       });
-    };
   return {
     event: (name, ...args: [data?: Extra]) => add("event", name, args[0]),
     error: (error, extra) => safe(() => core.addError(error, extra, scope)),
