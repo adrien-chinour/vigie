@@ -198,6 +198,7 @@ it("counts the attempts by an address the visitor does not choose", async () => 
     headers: { "cf-connecting-ip": `203.0.113.${i}`, "x-forwarded-for": "10.0.0.2" },
   });
   expect(await lockedBy(behind, both)).toBe(200);
+  expect(await lockedBy(setup(undefined, "X-Forwarded-For").app, forged)).toBe(429);
 });
 
 it.each([
@@ -208,6 +209,8 @@ it.each([
   ["::ffff:203.0.113.7", "203.0.113.7", 429],
   ["::ffff:203.0.113.7", "::ffff:203.0.113.8", 200],
   ["fe80::1%eth0", "fe80::2%eth0", 429],
+  ["203.0.113.7:51000", "203.0.113.7:51001", 429],
+  ["[2001:db8::1]:51000", "2001:db8::2", 429],
 ])("counts %s and %s as one home or two: %i", async (wrong, right, status) => {
   expect(await lockedBy(setup().app, () => ({ peer: wrong }), { peer: right })).toBe(status);
 });

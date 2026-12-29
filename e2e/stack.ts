@@ -55,6 +55,7 @@ export async function startVigie(port: number, locale: "en" | "fr" = "en"): Prom
       VIGIE_TITLE: "",
       VIGIE_KEYS: PROJECTS.map(([p, e]) => `${p}:${e}:${hashKey(keyOf(p, e))}`).join(","),
       VIGIE_TOKENS: hashKey(TOKEN),
+      VIGIE_CLIENT_HEADER: "X-Visitor",
     },
   });
   let said = "";

@@ -33,7 +33,7 @@ Une colonne sans valeur contient un texte vide, sauf `value` qui vaut `NULL`.
 `toFloat64OrNull(data.total::String)` pour calculer. Sans type, `GROUP BY` échoue.
 
 **Un visiteur peut envoyer n'importe quoi.** `data.total::Float64` échoue dès qu'une seule ligne contient un texte, et toute la requête
-avec elle. `toFloat64OrNull(data.total::String)` rend `NULL` pour cette ligne, que `sum` et `avg` ignorent. Pour un booléen, comparez le
+avec elle. `toFloat64OrNull(data.total::String)` rend `NULL` pour cette ligne, que `sum` et `avg` ignorent ; à l'affichage, prévoyez ce `NULL`. Pour un booléen, comparez le
 texte : `data.first::String = 'true'`.
 
 **Un champ absent devient une valeur vide.** Avec `::String` il vaut `''`. Écartez-le : `WHERE isNotNull(data.country)`.

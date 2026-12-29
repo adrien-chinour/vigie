@@ -77,7 +77,7 @@ it("looks for a few files only in a batch, and leaves the other lines as they ar
     const stack = frames(40, (i) => `f${n}-${i}.js`).join("\n");
     expect(await maps.read("game", "1", stack, budget)).toBe(stack);
   }
-  expect(query.mock.calls.length).toBeLessThanOrEqual(10);
+  expect(query.mock.calls.length).toBeLessThanOrEqual(5);
   // Another batch has its own.
   await maps.read("game", "1", frames(1, () => "other.js")[0]!, new Budget());
   expect(query.mock.lastCall).toEqual([expect.any(String), expect.objectContaining({ file: "other.js" })]);
@@ -87,7 +87,7 @@ it("does not read again and again more maps than it keeps", async () => {
   const { maps, query } = setup();
   const lines = frames(48, (i) => `f${i % 4}.js`);
   const read = (await maps.read("game", "1", lines.join("\n"))).split("\n").filter((l) => !l.includes(">"));
-  expect(query.mock.calls.length).toBeLessThanOrEqual(10);
+  expect(query.mock.calls.length).toBeLessThanOrEqual(5);
   expect(read).toHaveLength(48);
   expect(read[0]).toBe("    at src/game.ts:2:3");
   // Those it could not translate any more came through unchanged.

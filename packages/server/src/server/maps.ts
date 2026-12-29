@@ -18,7 +18,7 @@ const FRAMES = 50;
 export class Budget {
   frames = 500;
   /** Maps asked of the database: those kept parsed cost nothing. */
-  loads = 10;
+  loads = 5;
 }
 
 export const FILE = /^[A-Za-z0-9._-]{1,120}\.js$/;

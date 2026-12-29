@@ -85,12 +85,12 @@ function Orders({ country, large }: { country: string; large: boolean }) {
       <Table
         title="Dernières commandes"
         span={3}
-        query={sql<{ at: number; total: number; session: string }>`
+        query={sql<{ at: number; total: number | null; session: string }>`
           SELECT toUnixTimestamp64Milli(received_at) AS at, toFloat64OrNull(data.total::String) AS total, session
           ${orders} ORDER BY received_at DESC LIMIT 20`}
         columns={{
           at: { label: "Date", right: false, render: (row) => format.moment(row.at) },
-          total: { label: "Total", right: true, render: (row) => euros(row.total) },
+          total: { label: "Total", right: true, render: (row) => (row.total === null ? "—" : euros(row.total)) },
           session: {
             label: "Visite",
             render: (row) => row.session && <Link to={link({ session: row.session })}>Voir</Link>,
@@ -207,7 +207,7 @@ function Panels() {
       <Histogram
         title="Articles par commande"
         name="Commandes"
-        query={sql`SELECT toFloat64OrNull(data.items::String) AS items, count() AS n ${paid} GROUP BY items`}
+        query={sql`SELECT toFloat64OrNull(data.items::String) AS items, count() AS n ${paid} AND isNotNull(items) GROUP BY items`}
       />
       <Heatmap
         title="Jour et heure"

@@ -106,3 +106,13 @@ test("no command pretends to have worked when it is refused", async () => {
 
 test("no command pretends to have worked when nothing answers", () =>
   refuse({ VIGIE_URL: "http://127.0.0.1:9" }, /does not answer|fetch failed/));
+
+test("wrong passwords lock out their address, as the proxy named in the environment gives it", async () => {
+  const from = async (visitor: string, password: string) => {
+    const headers = { Authorization: `Basic ${btoa(`admin:${password}`)}`, "X-Visitor": visitor };
+    return (await fetch(`${VIGIE}/api/config`, { headers })).status;
+  };
+  for (let i = 0; i < 10; i++) expect(await from("203.0.113.7", "wrong")).toBe(401);
+  expect(await from("203.0.113.7", "admin")).toBe(429);
+  expect(await from("203.0.113.8", "admin")).toBe(200);
+});
