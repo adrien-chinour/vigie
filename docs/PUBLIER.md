@@ -13,6 +13,9 @@ Une étiquette `vX.Y.Z` publie les trois produits, à la même version. C'est le
 
 2. **npm** : dans les réglages du paquet `@adrien-chinour/vigie`, ajouter un « Trusted Publisher » GitHub Actions, dépôt
    `adrien-chinour/vigie`, workflow `release.yml`. Aucun jeton n'est gardé dans le dépôt.
+   Cocher l'action `npm publish` : seul `npm stage publish` est permis d'office. Le réglage expire s'il ne sert pas dans les
+   deux jours, et npm ne le vérifie qu'à la publication : une erreur 404 à cette étape vient de lui. Il se supprime et se
+   recrée, puis `gh run rerun <id> --failed` reprend la publication.
 3. **GitHub** : après la première image, rendre public le paquet `vigie` du registre (Package settings, Change visibility).
 
 ## À chaque version
@@ -21,7 +24,8 @@ Une étiquette `vX.Y.Z` publie les trois produits, à la même version. C'est le
 2. Poser l'étiquette sur `main` : `git tag v0.3.1 && git push origin v0.3.1`.
 
 Le workflow refuse une étiquette qui ne correspond pas aux trois versions, refait les contrôles, puis publie l'image
-(amd64 et arm64), les cinq binaires avec leurs empreintes, et le SDK. Une version déjà sur npm est sautée.
+(amd64 et arm64), les cinq binaires avec leurs empreintes, et le SDK. Une version déjà sur npm est sautée. npm
+met quelques minutes à servir une version qu'il vient d'accepter.
 
 ## À la main
 
