@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { Platform } from "./core.ts";
+import type { Extra, Platform } from "./core.ts";
 import { BATCH, Core, defineCatalog, MAX_QUEUE, reporter } from "./core.ts";
 import type { Batch } from "./protocol.ts";
 import { LIMITS, parseBatch } from "./protocol.ts";
@@ -202,4 +202,26 @@ it("never cuts an emoji in two", async () => {
     name: "x".repeat(LIMITS.name - 1),
     data: { text: "x".repeat(LIMITS.text - 1), short: "🌊" },
   });
+});
+
+it("drops the values JSON refuses, and sends the rest", async () => {
+  const { core, sent } = setup();
+  const vigie = reporter(core);
+  const loop: Record<string, unknown> = {};
+  loop.self = loop;
+  const odd = { big: 10n, loop, list: [1], none: null, text: "kept", n: 1, on: false } as unknown as Extra;
+  vigie.event("odd", odd);
+  vigie.error(new Error("boom"), odd);
+  vigie.log.info("message", { message: 10n as unknown as string, n: 1 });
+  vigie.event(10n as unknown as string);
+  vigie.event("good");
+  await core.flush();
+  const signals = sent.flatMap((b) => b.signals);
+  expect(signals.map((s) => [s.name, s.data])).toEqual([
+    ["odd", { text: "kept", n: 1, on: false }],
+    ["Error", { text: "kept", n: 1, on: false }],
+    ["message", { n: 1 }],
+    ["good", undefined],
+  ]);
+  expect(core.pending).toBe(0);
 });

@@ -64,11 +64,14 @@ export const ERROR_DELAY = 1_000;
 const SAME_ERROR = 5;
 const ALL_ERRORS = 50;
 
-function clean(extra: Extra | undefined): Data | undefined {
+/** Keeps what the collector does: a value that JSON refuses (`BigInt`, a loop) would block the whole queue. */
+export function clean(extra: Extra | undefined): Data | undefined {
   if (!extra) return undefined;
   const data: Data = {};
-  for (const [key, value] of Object.entries(extra))
-    if (value !== undefined) data[key] = typeof value === "string" ? cut(value, LIMITS.text) : value;
+  for (const [key, value] of Object.entries(extra)) {
+    if (typeof value === "string") data[key] = cut(value, LIMITS.text);
+    else if (typeof value === "number" || typeof value === "boolean") data[key] = value;
+  }
   return data;
 }
 
@@ -76,9 +79,9 @@ function clean(extra: Extra | undefined): Data | undefined {
 export function describe(error: unknown): { name: string; message: string; stack?: string } {
   if (error instanceof Error)
     return {
-      name: cut(error.name || "Error", LIMITS.name),
-      message: cut(error.message, LIMITS.message),
-      ...(error.stack ? { stack: cut(error.stack, LIMITS.stack) } : {}),
+      name: cut(String(error.name || "Error"), LIMITS.name),
+      message: cut(String(error.message), LIMITS.message),
+      ...(error.stack ? { stack: cut(String(error.stack), LIMITS.stack) } : {}),
     };
   let message: string;
   try {
@@ -255,7 +258,10 @@ export function reporter<C extends Catalog>(core: Core, scope: Partial<Signal> =
     (level: Level) =>
     (name: string, extra: Extra & { message?: string } = {}): void => {
       const { message, ...data } = extra;
-      add("log", name, data, { level, ...(message ? { message: cut(message, LIMITS.message) } : {}) });
+      add("log", name, data, {
+        level,
+        ...(message && typeof message === "string" ? { message: cut(message, LIMITS.message) } : {}),
+      });
     };
   return {
     event: (name, ...args: [data?: Extra]) => add("event", name, args[0]),

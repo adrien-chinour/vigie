@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import type { Extra } from "./node.ts";
 import { createVigie } from "./node.ts";
 import type { Batch } from "./protocol.ts";
 import { LIMITS } from "./protocol.ts";
@@ -78,4 +79,17 @@ it("limits each client apart", async () => {
   for (let i = 0; i < 120; i++) expect(await vigie.relay(browserBatch, "a")).toBe(202);
   expect(await vigie.relay(browserBatch, "a")).toBe(429);
   expect(await vigie.relay(browserBatch, "b")).toBe(202);
+});
+
+it("drops the values JSON refuses from a duration, and sends the rest", async () => {
+  const { vigie, batches } = setup();
+  const odd = { id: 10n, text: "x".repeat(LIMITS.text + 1) } as unknown as Extra;
+  vigie.timing("timing", 1, odd);
+  await vigie.span("span", () => 1, odd);
+  await vigie.flush();
+  const text = "x".repeat(LIMITS.text);
+  expect(batches()[0]?.signals.map((s) => [s.name, s.data])).toEqual([
+    ["timing", { text }],
+    ["span", { text, ok: true }],
+  ]);
 });
