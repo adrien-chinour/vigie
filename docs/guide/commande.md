@@ -156,6 +156,32 @@ Si la base a déjà des signaux de ces dates, la commande s'arrête : `--resume`
 affichées, et la commande rend le code 1. Un signal plus vieux que sa [durée de conservation](exploiter.md#duree-de-conservation) sera
 effacé.
 
+### Depuis Umami
+
+[`export.sql`](https://github.com/adrien-chinour/vigie/blob/main/scripts/umami/export.sql) écrit ce fichier à partir de la base
+PostgreSQL d'Umami, essayé avec sa version 3.0.3. Il ne fait que lire. Donnez-lui le domaine du site, ou son identifiant :
+
+```sh
+docker exec -i <conteneur-postgres> psql -U umami -d umami -qAt -v ON_ERROR_STOP=1 \
+  -v website=example.com < export.sql > historique.jsonl
+vigie import shop prod historique.jsonl
+```
+
+Les visiteurs, visites, pages vues, durées, provenances et événements avec leurs données arrivent dans le tableau Audience et les
+autres. Ce qui diffère d'Umami :
+
+- Le pays, la ville, le titre des pages, les paramètres d'adresse et l'identifiant donné par `umami.identify` ne sont pas repris.
+- Le chemin des pages est repris tel quel : s'il contient un nom ou un e-mail, retirez-le du fichier avant l'import.
+- Une visite d'un seul événement n'a pas de durée, quand Umami la compte pour zéro. Les événements de l'application comptent dans la
+  durée, quand Umami ne regarde que les pages vues.
+- Umami renouvelle ses identifiants de visiteur chaque mois : une même personne y compte une fois par mois.
+
+Vigie efface un événement au bout d'un an, date d'origine comprise. Gardez une copie complète de la base avant de supprimer Umami :
+
+```sh
+docker exec <conteneur-postgres> pg_dump -U umami -Fc umami > umami.dump
+```
+
 ## Aide et version
 
 `vigie help` affiche toutes les commandes, `vigie version` la version installée.
