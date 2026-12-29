@@ -11,6 +11,16 @@ const MISSING_FOR = 60_000;
 const WITH_CODE = 5;
 const CODE = 160;
 
+/** Frames translated in a stack: a browser gives ten of them, sometimes fifty. */
+const FRAMES = 50;
+
+/** What a batch may cost, all its stacks together. Past it the lines stay as they came. */
+export class Budget {
+  frames = 500;
+  /** Maps asked of the database: those kept parsed cost nothing. */
+  loads = 10;
+}
+
 export const FILE = /^[A-Za-z0-9._-]{1,120}\.js$/;
 type Payload = ConstructorParameters<typeof SourceMap>[0];
 
@@ -71,10 +81,20 @@ export class Maps {
     this.missing.delete(key);
   }
 
-  private find(project: string, release: string, file: string): Promise<SourceMap | undefined> {
+  private find(
+    project: string,
+    release: string,
+    file: string,
+    budget: Budget,
+  ): Promise<SourceMap | undefined> {
     const key = [project, release, file].join("\n");
     if (this.now() - (this.missing.get(key) ?? -MISSING_FOR) < MISSING_FOR) return Promise.resolve(undefined);
-    const found = this.parsed.get(key) ?? this.load(key, project, release, file);
+    let found = this.parsed.get(key);
+    if (!found) {
+      if (!budget.loads) return Promise.resolve(undefined);
+      budget.loads--;
+      found = this.load(key, project, release, file);
+    }
     this.parsed.delete(key);
     this.parsed.set(key, found);
     if (this.parsed.size > PARSED) this.parsed.delete(this.parsed.keys().next().value!);
@@ -105,12 +125,17 @@ export class Maps {
   }
 
   /** The stack, each line replaced when its map is known, with the code it points to. */
-  async read(project: string, release: string, stack: string): Promise<string> {
+  async read(project: string, release: string, stack: string, budget = new Budget()): Promise<string> {
     const lines: string[] = [];
+    let frames = 0;
     let shown = 0;
     for (const line of stack.split("\n")) {
-      const frame = frameOf(line);
-      const map = frame && (await this.find(project, release, frame.file));
+      const frame = frames < FRAMES && budget.frames ? frameOf(line) : undefined;
+      if (frame) {
+        frames++;
+        budget.frames--;
+      }
+      const map = frame && (await this.find(project, release, frame.file, budget));
       const origin = map?.findEntry(frame!.line - 1, frame!.column - 1);
       if (!origin || !("originalSource" in origin) || !origin.originalSource) {
         lines.push(line);

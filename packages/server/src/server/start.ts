@@ -42,6 +42,7 @@ export async function start(config: Config, options: StartOptions): Promise<numb
     config: publicConfig(config, env),
     tokens: parseTokens(env.VIGIE_TOKENS ?? ""),
     admin: user && password ? { user, password } : undefined,
+    clientHeader: env.VIGIE_CLIENT_HEADER,
     staticDir: options.pages,
   });
   return new Promise((resolve) => {

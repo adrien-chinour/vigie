@@ -10,12 +10,13 @@ import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import type { PublicConfig } from "../config.ts";
 import type { Widget } from "../widget.ts";
+import { clientOf } from "./client.ts";
 import type { ClickHouse, Value } from "./clickhouse.ts";
 import { ClickHouseError, isValue } from "./clickhouse.ts";
 import type { Key } from "./ingest.ts";
 import { importToken, isKey, readImport } from "./import.ts";
 import { hashKey, toRows } from "./ingest.ts";
-import { FILE, Maps, parseMap } from "./maps.ts";
+import { Budget, FILE, Maps, parseMap } from "./maps.ts";
 import { ICONS, manifest, serviceWorker } from "./pwa.ts";
 import { page, PAGE_SCRIPT, promptOf } from "./widget-page.ts";
 import type { Kept } from "./widgets.ts";
@@ -30,6 +31,8 @@ export interface AppOptions {
   admin?: { user: string; password: string } | undefined;
   /** Hashes of the tokens of the command: they run queries, and nothing else. */
   tokens?: ReadonlySet<string>;
+  /** Header in which the proxy gives the address of the visitor, when it is not `X-Forwarded-For`. */
+  clientHeader?: string | undefined;
   staticDir?: string | undefined;
   now?: () => number;
   log?: (message: string) => void;
@@ -45,10 +48,6 @@ const ATTEMPT_WINDOW = 600_000;
 
 const same = (a: string, b: string): boolean =>
   timingSafeEqual(Buffer.from(hashKey(a), "hex"), Buffer.from(hashKey(b), "hex"));
-
-/** Cloudflare's header first, then the proxy chain. */
-const clientOf = (c: Context): string =>
-  c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
 
 /** The address Vigie was reached at, in front of the proxy. */
 const originOf = (c: Context): string => {
@@ -117,10 +116,11 @@ export function createApp(options: AppOptions): Hono {
       if (!(e instanceof InvalidBatch) && !(e instanceof SyntaxError)) throw e;
       return c.json({ error: `invalid batch: ${e instanceof InvalidBatch ? e.message : "not JSON"}` }, 400);
     }
+    const budget = new Budget();
     for (const signal of batch.signals)
       if (signal.kind === "error" && signal.stack && batch.source === "browser")
         try {
-          signal.stack = await maps.read(key.project, batch.release, signal.stack);
+          signal.stack = await maps.read(key.project, batch.release, signal.stack, budget);
         } catch (e) {
           // An error with the stack of the build is better than none.
           log(`stack left as it is: ${String(e)}`);
@@ -199,7 +199,7 @@ export function createApp(options: AppOptions): Hono {
   app.use(async (c, next) => {
     if (!admin && !tokens.size) return c.notFound();
     if (now() - failures.since > ATTEMPT_WINDOW) failures = { since: now(), counts: new Map() };
-    const client = clientOf(c);
+    const client = clientOf(c, options.clientHeader);
     const failed = failures.counts.get(client) ?? 0;
     if (failed >= ATTEMPTS) return c.text("Too many attempts", 429);
     const [, token] = /^Bearer (.+)$/.exec(c.req.header("authorization") ?? "") ?? [];

@@ -13,7 +13,10 @@ const batch = {
   signals: [{ t: 1, kind: "event", name: "e" }],
 };
 
-function setup(admin: { user: string; password: string } | null = { user: "a", password: "b" }) {
+function setup(
+  admin: { user: string; password: string } | null = { user: "a", password: "b" },
+  clientHeader?: string,
+) {
   const insert = vi.fn<ClickHouse["insert"]>(() => Promise.resolve());
   const query = vi.fn((_sql: string, _params?: Record<string, unknown>) => Promise.resolve([{ n: 1 }]));
   const ping = vi.fn(() => Promise.resolve(true));
@@ -23,6 +26,7 @@ function setup(admin: { user: string; password: string } | null = { user: "a", p
     keys: new Map([[hashKey("secret"), { project: "demo", env: "prod" }]]),
     config: { title: "Demo", locale: "fr" },
     admin: admin ?? undefined,
+    clientHeader,
     log: () => {},
   });
   const ingest = (body: unknown, key = "secret") =>
@@ -118,7 +122,7 @@ it("runs the SQL of a panel with its values apart", async () => {
 it("hides the dashboards without credentials configured, and locks after wrong passwords", async () => {
   const path = "/api/config";
   expect((await setup(null).app.request(path)).status).toBe(404);
-  const { app } = setup();
+  const { app } = setup(undefined, "cf-connecting-ip");
   const from = async (ip: string, headers = {}) =>
     (await app.request(path, { headers: { "cf-connecting-ip": ip, ...headers } })).status;
   for (let i = 0; i < 20; i++) expect(await from("1.1.1.1")).toBe(401);
@@ -157,4 +161,53 @@ it("lets a token run queries, and nothing else", async () => {
   for (let i = 0; i < 10; i++) expect((await post("/api/query", "wrong")).status).toBe(401);
   expect((await post("/api/query", "token")).status).toBe(429);
   expect(insert).not.toHaveBeenCalled();
+});
+
+/** Tries wrong passwords, each with the headers and the address given, then says what the right one gets. */
+async function lockedBy(
+  app: ReturnType<typeof setup>["app"],
+  attempt: (i: number) => { headers?: Record<string, string>; peer?: string },
+  last = attempt(99),
+) {
+  const ask = async ({ headers = {}, peer = "10.0.0.1" }: ReturnType<typeof attempt>, password: string) =>
+    (
+      await app.request(
+        "/api/config",
+        { headers: { ...headers, ...basic(`a:${password}`) } },
+        { incoming: { socket: { remoteAddress: peer } } },
+      )
+    ).status;
+  for (let i = 0; i < 10; i++) await ask(attempt(i), "wrong");
+  return ask(last, "b");
+}
+
+it("counts the attempts by an address the visitor does not choose", async () => {
+  const { app } = setup();
+  // A header no proxy was said to set.
+  expect(await lockedBy(app, (i) => ({ headers: { "cf-connecting-ip": `1.1.1.${i}` } }))).toBe(429);
+  // What the visitor wrote comes before what the proxy adds.
+  const forged = (i: number) => ({ headers: { "x-forwarded-for": `1.1.1.${i}, 203.0.113.7` } });
+  expect(await lockedBy(setup().app, forged)).toBe(429);
+  const other = { headers: { "x-forwarded-for": "203.0.113.7, 198.51.100.1" } };
+  expect(await lockedBy(setup().app, forged, other)).toBe(200);
+  // Without a proxy, the address of the connection.
+  expect(await lockedBy(setup().app, () => ({ peer: "203.0.113.7" }), { peer: "203.0.113.8" })).toBe(200);
+  // The proxy said: its header wins.
+  const behind = setup(undefined, "CF-Connecting-IP").app;
+  const both = (i: number) => ({
+    headers: { "cf-connecting-ip": `203.0.113.${i}`, "x-forwarded-for": "10.0.0.2" },
+  });
+  expect(await lockedBy(behind, both)).toBe(200);
+});
+
+it.each([
+  ["2001:db8:1:2::1", "2001:db8:1:2:ffff::9", 429],
+  ["2001:db8:1:2:3:4:5:6", "2001:0DB8:1:2::", 429],
+  ["2001:db8:1:2::1", "2001:db8:1:3::1", 200],
+  ["2001:db8::1", "2001:db8:0:0:1::1", 429],
+  ["::ffff:203.0.113.7", "203.0.113.7", 429],
+  ["::ffff:203.0.113.7", "::ffff:203.0.113.8", 200],
+  ["fe80::1%eth0", "fe80::2%eth0", 429],
+])("counts %s and %s as one home or two: %i", async (wrong, right, status) => {
+  expect(await lockedBy(setup().app, () => ({ peer: wrong }), { peer: right })).toBe(status);
 });
