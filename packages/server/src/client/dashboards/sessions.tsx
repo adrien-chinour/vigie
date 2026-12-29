@@ -47,7 +47,7 @@ function Sessions({ errors, event }: { errors: boolean; event: string }) {
             countIf(kind = 'event') AS events, countIf(kind = 'error') AS errors,
             anyIf(data.browser::String, name = 'session_start') AS browser,
             anyIf(data.os::String, name = 'session_start') AS os,
-            toBool(maxIf(data.touch::Nullable(Bool), name = 'session_start') = true) AS touch
+            toBool(countIf(name = 'session_start' AND data.touch::String = 'true') > 0) AS touch
           FROM signals
           WHERE session != '' AND ${filters}
           GROUP BY session

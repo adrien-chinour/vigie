@@ -67,6 +67,7 @@ beforeAll(async () => {
       [hashKey("audience-dev"), { project: "audience", env: "dev" }],
       [hashKey("pageless"), { project: "pageless", env: "prod" }],
       [hashKey("perf-dev"), { project: "perf", env: "dev" }],
+      [hashKey("odd"), { project: "odd", env: "prod" }],
     ]),
     config: { title: "Vigie", locale: "en" },
     admin: { user: "a", password: "b" },
@@ -556,6 +557,43 @@ it("opens an error found in several places, once told which one", async () => {
   );
   const opened = JSON.parse(await vigieRead(["error", one!.fingerprint, "--json"], ask)) as { data: unknown };
   expect(opened.data).toMatchObject({ project: "perf", env: "dev" });
+});
+
+it("shows every page whatever the types of what was received", async () => {
+  const names = ["session_start", "session_end", "page_view", "GET /api"];
+  const fields = ["browser", "os", "lang", "touch", "referrer", "path", "secs", "w", "h", "dpr", "ok"];
+  const signals = ["zz", 1.5, true].flatMap((value) =>
+    names.flatMap((name): Batch["signals"] => {
+      const data = Object.fromEntries(fields.map((field) => [field, value]));
+      const common = { t: Date.now(), name, data };
+      return [
+        { ...common, kind: "event" },
+        { ...common, kind: "span", value: 1 },
+        { ...common, kind: "error", message: "m" },
+      ];
+    }),
+  );
+  const sent = await send({ id: "batch-odd", session: "session-odd", device: "device-odd", signals }, "odd");
+  expect(sent.status).toBe(202);
+  for (const page of [
+    "",
+    "/events?var-event=session_start",
+    "/sessions",
+    "/session/session-odd",
+    "/errors",
+    "/audience",
+    "/performance?var-operation=GET%20%2Fapi",
+    "/logs",
+  ])
+    for (const query of queriesOf(`/p/odd${page}`)) await run(query);
+  // As the guide says to write a sum: what is not a number does not count.
+  expect(
+    await read(
+      sql`SELECT sum(toFloat64OrNull(data.w::String)) AS total, countIf(data.ok::String = 'true') AS ok
+        FROM signals WHERE kind = 'event' AND name = 'page_view' AND ${filters}`,
+      { project: "odd" },
+    ),
+  ).toEqual([{ total: 1.5, ok: 1 }]);
 });
 
 it("reads the stacks of a build with the map its server sent", async () => {

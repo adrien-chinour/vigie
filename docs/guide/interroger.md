@@ -27,13 +27,16 @@ avec [`vigie sql`](commande.md#vigie-sql).
 
 Une colonne sans valeur contient un texte vide, sauf `value` qui vaut `NULL`.
 
-## Quatre pièges
+## Cinq pièges
 
 **Donnez un type aux champs de `data`.** `data.country` n'en a pas : écrivez `data.country::String`, ou
-`data.total::Float64` pour calculer. Sans type, `GROUP BY` échoue.
+`toFloat64OrNull(data.total::String)` pour calculer. Sans type, `GROUP BY` échoue.
 
-**Un champ absent devient une valeur vide.** Avec `::Float64` il vaut 0, avec `::String` il vaut `''`, ce qui fausse une moyenne.
-Écartez-le : `WHERE isNotNull(data.total)`.
+**Un visiteur peut envoyer n'importe quoi.** `data.total::Float64` échoue dès qu'une seule ligne contient un texte, et toute la requête
+avec elle. `toFloat64OrNull(data.total::String)` rend `NULL` pour cette ligne, que `sum` et `avg` ignorent. Pour un booléen, comparez le
+texte : `data.first::String = 'true'`.
+
+**Un champ absent devient une valeur vide.** Avec `::String` il vaut `''`. Écartez-le : `WHERE isNotNull(data.country)`.
 
 **Ne donnez pas à un résultat le nom d'une colonne.** `SELECT toString(time) AS time … WHERE time > …` filtre sur le texte, pas
 sur la date. Choisissez un autre nom.
@@ -108,7 +111,7 @@ GROUP BY site ORDER BY visits DESC LIMIT 20
 La somme d'un champ, par version :
 
 ```sql
-SELECT release, count() AS orders, sum(data.total::Float64) AS total
+SELECT release, count() AS orders, sum(toFloat64OrNull(data.total::String)) AS total
 FROM signals
 WHERE project = 'shop' AND kind = 'event' AND name = 'order_paid' AND received_at > now() - INTERVAL 30 DAY
 GROUP BY release ORDER BY release
