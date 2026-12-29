@@ -18,7 +18,7 @@ async function pagesOf(page: Page, vigie: string, project: string): Promise<stri
     .evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
   // Those Vigie comes with, at least.
   expect(links.map((l) => l.split("/")[3]?.split("?")[0])).toEqual(
-    expect.arrayContaining(["events", "sessions", "errors", "performance", "logs"]),
+    expect.arrayContaining(["events", "sessions", "audience", "errors", "performance", "logs"]),
   );
   return ["/", ...links, `/p/${project}/session/session-0`].map((path) => vigie + path);
 }
