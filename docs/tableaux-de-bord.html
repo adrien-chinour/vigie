@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Écrire un tableau de bord, documentation de Vigie</title>
+    <meta name="description" content="Un tableau de bord est un fichier .tsx : des panneaux, et une requête SQL par panneau. Il n'y a rien à installer : l'image de Vigie fournit React, les composants, les types et le compilateur." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/tableaux-de-bord.html" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./">Commencer</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="sdk-navigateur.html">SDK navigateur</a></li><li><a href="sdk-node.html">SDK Node</a></li><li><a href="tableaux-de-bord.html" aria-current="page">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html">Vie privée</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#preparer-le-dossier">Préparer le dossier</a></li><li><a href="#une-premiere-page">Une première page</a></li><li><a href="#mettre-en-ligne">Mettre en ligne</a></li><li><a href="#declarer-une-page">Déclarer une page</a></li><li><a href="#ecrire-une-requete">Écrire une requête</a></li><li><a href="#tous-les-panneaux">Tous les panneaux</a></li><li><a href="#composer-ses-propres-panneaux">Composer ses propres panneaux</a></li><li><a href="#titre-langue-et-couleurs">Titre, langue et couleurs</a></li><li><a href="#vos-icones">Vos icônes</a></li></ul></nav>
+        <main id="contenu">
+<h1>Écrire un tableau de bord</h1>
+<p>Un tableau de bord est un fichier <code>.tsx</code> : des panneaux, et une requête SQL par panneau. Il n&#39;y a rien à installer : l&#39;image de
+Vigie fournit React, les composants, les types et le compilateur.</p>
+<h2 id="preparer-le-dossier">Préparer le dossier</h2>
+<p>Dans le dossier de votre <code>compose.yaml</code> :</p>
+<pre class="mono" tabindex="0"><code>base=https://raw.githubusercontent.com/adrien-chinour/vigie/main/example
+for f in compose.dev.yaml Dockerfile .dockerignore tsconfig.json vigie.config.ts; do curl -fsSLO $base/$f; done
+mkdir -p dashboards/shop
+docker compose -f compose.yaml -f compose.dev.yaml up
+</code></pre>
+<p>Vigie compile alors vos pages à chaque enregistrement, et les recharge dans le navigateur. Elle écrit aussi <code>.vigie/</code>, qui donne
+les types à votre éditeur : ce dossier ne se versionne pas.</p>
+<pre class="mono" tabindex="0"><code>vigie/
+  compose.yaml, compose.dev.yaml, Dockerfile, .env
+  vigie.config.ts            titre, langue, thème
+  dashboards/shop/orders.tsx une page
+  theme.css                  vos couleurs, facultatif
+  public/                    vos icônes, facultatif
+</code></pre>
+<h2 id="une-premiere-page">Une première page</h2>
+<p><code>dashboards/shop/orders.tsx</code>, à partir d&#39;événements <code>order_paid</code> qui portent <code>total</code> et <code>country</code> :</p>
+<pre class="mono" tabindex="0"><code>import {
+  bucket,
+  defineDashboard,
+  filters,
+  Grid,
+  Link,
+  select,
+  sql,
+  Stat,
+  Stats,
+  Table,
+  TimeSeries,
+  toggle,
+  useVigie,
+} from &quot;@vigie/dashboards&quot;;
+
+const countries = sql`
+  SELECT DISTINCT data.country::String AS country FROM signals
+  WHERE name = 'order_paid' AND ${filters} ORDER BY country`;
+
+export default defineDashboard({
+  title: &quot;Commandes&quot;,
+  project: &quot;shop&quot;,
+  order: 10,
+  variables: {
+    country: select(&quot;Pays&quot;, countries, &quot;Tous les pays&quot;),
+    large: toggle(&quot;Plus de 100 €&quot;),
+  },
+  render: ({ country, large }) =&gt; &lt;Orders country={country} large={large} /&gt;,
+});
+
+const euros = (n: number) =&gt; n.toLocaleString(&quot;fr&quot;, { style: &quot;currency&quot;, currency: &quot;EUR&quot; });
+
+function Orders({ country, large }: { country: string; large: boolean }) {
+  const { link, format } = useVigie();
+  const orders = sql&lt;never&gt;`
+    FROM signals WHERE name = 'order_paid' AND ${filters}
+    ${country ? sql`AND data.country::String = ${country}` : sql``}
+    ${large ? sql`AND data.total::Float64 &gt; 100` : sql``}`;
+  return (
+    &lt;Grid cols={3}&gt;
+      &lt;Stats&gt;
+        &lt;Stat title=&quot;Commandes&quot; query={sql`SELECT count() AS n ${orders}`} better=&quot;up&quot; /&gt;
+        &lt;Stat title=&quot;Recette&quot; query={sql`SELECT sum(data.total::Float64) AS n ${orders}`} unit={euros} better=&quot;up&quot; /&gt;
+      &lt;/Stats&gt;
+      &lt;TimeSeries
+        title=&quot;Dans le temps&quot;
+        span={3}
+        query={sql&lt;{ t: number; orders: number }&gt;`SELECT ${bucket} AS t, count() AS orders ${orders} GROUP BY t`}
+        labels={{ orders: &quot;Commandes&quot; }}
+      /&gt;
+      &lt;Table
+        title=&quot;Dernières commandes&quot;
+        span={3}
+        query={sql&lt;{ at: number; total: number; session: string }&gt;`
+          SELECT toUnixTimestamp64Milli(received_at) AS at, data.total::Float64 AS total, session
+          ${orders} ORDER BY received_at DESC LIMIT 20`}
+        columns={{
+          at: { label: &quot;Date&quot;, right: false, render: (row) =&gt; format.moment(row.at) },
+          total: { label: &quot;Total&quot;, right: true, render: (row) =&gt; euros(row.total) },
+          session: {
+            label: &quot;Visite&quot;,
+            render: (row) =&gt; row.session &amp;&amp; &lt;Link to={link({ session: row.session })}&gt;Voir&lt;/Link&gt;,
+          },
+        }}
+      /&gt;
+    &lt;/Grid&gt;
+  );
+}
+</code></pre>
+<p>La page apparaît seule dans le menu du projet, à l&#39;adresse <code>/p/shop/orders</code>. Les choix du haut de l&#39;écran (environnement, version, période) et les deux
+variables sont dans l&#39;adresse : partager le lien, c&#39;est partager la vue.</p>
+<h2 id="mettre-en-ligne">Mettre en ligne</h2>
+<p>Dans <code>compose.yaml</code>, remplacez la ligne <code>image:</code> du service <code>vigie</code> par <code>build: .</code>, puis :</p>
+<pre class="mono" tabindex="0"><code>docker compose up -d --build
+</code></pre>
+<p>Une erreur arrête la construction, pas la Vigie qui tourne.</p>
+<h2 id="declarer-une-page">Déclarer une page</h2>
+<p><code>defineDashboard</code> reçoit un objet, de type <code>Dashboard</code> :</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Champ</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>title</code></td>
+<td>Le nom dans le menu</td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td>Un projet, <code>&quot;*&quot;</code> pour tous, ou rien : la page se place alors au-dessus des projets</td>
+</tr>
+<tr>
+<td><code>order</code></td>
+<td>La place dans le menu, la plus petite d&#39;abord ; 100 par défaut</td>
+</tr>
+<tr>
+<td><code>variables</code></td>
+<td>Ce que le lecteur peut choisir, de type <code>Variables</code></td>
+</tr>
+<tr>
+<td><code>render</code></td>
+<td>La page. Elle reçoit la valeur des variables</td>
+</tr>
+</tbody></table>
+</div>
+<p>Une variable (<code>Variable</code>) se déclare avec l&#39;une de ces fonctions :</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fonction</th>
+<th>Choix</th>
+<th>Valeur reçue</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>select(nom, choix, tous)</code></td>
+<td>Une liste, écrite ou tirée de la première colonne d&#39;une requête. <code>tous</code> nomme le choix vide</td>
+<td>Un texte, <code>&quot;&quot;</code> pour le choix vide</td>
+</tr>
+<tr>
+<td><code>text(nom)</code></td>
+<td>Un champ libre</td>
+<td>Un texte</td>
+</tr>
+<tr>
+<td><code>toggle(nom)</code></td>
+<td>Une case</td>
+<td>Un booléen</td>
+</tr>
+</tbody></table>
+</div>
+<p>L&#39;adresse d&#39;une page vient de celle de son fichier, à partir de <code>dashboards/</code>. Un fichier nommé comme une page d&#39;origine la
+remplace : <code>dashboards/events.tsx</code>, avec <code>project: &quot;*&quot;</code>, remplace Événements partout, et <code>dashboards/shop/events.tsx</code>, avec <code>project: &quot;shop&quot;</code>, dans ce projet
+seulement. Les noms d&#39;origine sont <code>home</code>, <code>audience</code>, <code>events</code>, <code>sessions</code>,
+<code>errors</code>, <code>performance</code> et <code>logs</code>.</p>
+<h2 id="ecrire-une-requete">Écrire une requête</h2>
+<p><code>sql</code> compose une requête. Une valeur glissée dans le texte voyage à part : elle ne demande pas de guillemets et ne peut pas
+modifier la requête. Un autre <code>sql</code> s&#39;insère tel quel. Le type entre chevrons décrit une ligne du résultat.</p>
+<p>Quatre morceaux se remplissent avec les choix du haut de l&#39;écran :</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Morceau</th>
+<th>Ce qu&#39;il devient</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>filters</code></td>
+<td>Le projet, l&#39;environnement, la version et la période</td>
+</tr>
+<tr>
+<td><code>history</code></td>
+<td>Le projet et l&#39;environnement, sans période ni version : pour savoir qui est déjà venu</td>
+</tr>
+<tr>
+<td><code>period</code></td>
+<td>La période seule</td>
+</tr>
+<tr>
+<td><code>bucket</code></td>
+<td>Le début de la tranche de temps du signal, en millisecondes, à nommer <code>t</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><code>compile(requête, scope)</code> rend le texte et les paramètres, de type <code>Compiled</code>. Une page n&#39;en a pas besoin ; un test, si. Les
+types <code>Sql</code>, <code>Param</code> et <code>Scope</code> décrivent une requête, une valeur, et les choix à l&#39;écran.</p>
+<p>Colonnes, pièges et requêtes prêtes à copier : <a href="interroger.html">Interroger</a>.</p>
+<h2 id="tous-les-panneaux">Tous les panneaux</h2>
+<p>Un second exemple, <code>dashboards/shop/panels.tsx</code>, avec un panneau de chaque sorte :</p>
+<pre class="mono" tabindex="0"><code>import {
+  BarList,
+  Data,
+  defineDashboard,
+  Figure,
+  filters,
+  Frame,
+  Funnel,
+  Grid,
+  Heatmap,
+  Histogram,
+  Logs,
+  Panel,
+  signalColumns,
+  sql,
+  type SignalRow,
+  useRows,
+} from &quot;@vigie/dashboards&quot;;
+
+export default defineDashboard({ title: &quot;Panneaux&quot;, project: &quot;shop&quot;, render: () =&gt; &lt;Panels /&gt; });
+
+const paid = sql&lt;never&gt;`FROM signals WHERE name = 'order_paid' AND ${filters}`;
+
+function Panels() {
+  const { rows, error } = useRows(sql&lt;{ sessions: number }&gt;`
+    SELECT uniqExactIf(session, session != '') AS sessions FROM signals WHERE ${filters}`);
+  return (
+    &lt;Grid cols={2}&gt;
+      &lt;BarList
+        title=&quot;Par pays&quot;
+        query={sql`SELECT data.country::String AS country, count() AS n ${paid} GROUP BY country ORDER BY n DESC`}
+        label={(country) =&gt; (country === &quot;FR&quot; ? &quot;France&quot; : country)}
+      /&gt;
+      &lt;Funnel
+        title=&quot;Du panier au paiement&quot;
+        query={sql`
+          SELECT name, uniqExact(session) AS n FROM signals
+          WHERE name IN ('cart_opened', 'order_paid') AND ${filters}
+          GROUP BY name ORDER BY n DESC`}
+      /&gt;
+      &lt;Histogram
+        title=&quot;Articles par commande&quot;
+        name=&quot;Commandes&quot;
+        query={sql`SELECT data.items::Float64 AS items, count() AS n ${paid} GROUP BY items`}
+      /&gt;
+      &lt;Heatmap
+        title=&quot;Jour et heure&quot;
+        query={sql`
+          SELECT toHour(received_at) AS hour, toDayOfWeek(received_at) AS day, count() AS n
+          ${paid} GROUP BY hour, day ORDER BY day, hour`}
+      /&gt;
+      &lt;Panel
+        title=&quot;Dernière commande&quot;
+        query={sql&lt;{ data: string }&gt;`SELECT toJSONString(data) AS data ${paid} ORDER BY received_at DESC LIMIT 1`}
+      &gt;
+        {(orders) =&gt; &lt;Data json={orders[0]!.data} /&gt;}
+      &lt;/Panel&gt;
+      &lt;Frame title=&quot;Sans requête à lui&quot;&gt;
+        &lt;dl&gt;
+          &lt;Figure label=&quot;Visites&quot; value={error || (rows?.[0]?.sessions ?? &quot;…&quot;)} /&gt;
+        &lt;/dl&gt;
+      &lt;/Frame&gt;
+      &lt;Logs
+        title=&quot;Derniers signaux&quot;
+        span={2}
+        query={sql&lt;SignalRow&gt;`
+          SELECT ${signalColumns} FROM signals WHERE ${filters} ORDER BY received_at DESC, seq DESC LIMIT 20`}
+      /&gt;
+    &lt;/Grid&gt;
+  );
+}
+</code></pre>
+<p>La plupart des panneaux lisent leurs colonnes <strong>dans l&#39;ordre</strong> : la première nomme, la seconde compte.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Panneau</th>
+<th>Ce que rend la requête</th>
+<th>Réglages propres</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Stat</code></td>
+<td>Une ligne, dont la première colonne est le chiffre. Il se compare seul à la période d&#39;avant</td>
+<td><code>unit</code>, <code>better</code> (<code>&quot;up&quot;</code> ou <code>&quot;down&quot;</code>), <code>alert</code>, <code>label</code>, <code>note</code></td>
+</tr>
+<tr>
+<td><code>TimeSeries</code></td>
+<td>Une colonne <code>t</code> (voir <code>bucket</code>), puis une à quatre colonnes de chiffres</td>
+<td><code>unit</code>, <code>labels</code>, <code>kind</code> (<code>&quot;bar&quot;</code>, <code>&quot;area&quot;</code>, <code>&quot;line&quot;</code>), <code>tone</code> (<code>&quot;primary&quot;</code>, <code>&quot;destructive&quot;</code>), <code>height</code></td>
+</tr>
+<tr>
+<td><code>BarList</code></td>
+<td>Un nom, un montant</td>
+<td><code>unit</code>, <code>label</code>, <code>color</code>, <code>share</code> (<code>false</code> retire la part du total)</td>
+</tr>
+<tr>
+<td><code>Funnel</code></td>
+<td>Une étape, un montant, dans l&#39;ordre du parcours</td>
+<td><code>unit</code>, <code>label</code>, <code>color</code></td>
+</tr>
+<tr>
+<td><code>Histogram</code></td>
+<td>Un nombre sur l&#39;échelle, un montant</td>
+<td><code>unit</code>, <code>label</code>, <code>name</code>, <code>tone</code>, <code>height</code></td>
+</tr>
+<tr>
+<td><code>Heatmap</code></td>
+<td>Une abscisse, une ordonnée, un montant</td>
+<td><code>unit</code></td>
+</tr>
+<tr>
+<td><code>Table</code></td>
+<td>N&#39;importe quelles lignes ; 200 au plus sont dessinées</td>
+<td><code>columns</code>, <code>highlight</code></td>
+</tr>
+<tr>
+<td><code>Logs</code></td>
+<td>Les colonnes de <code>signalColumns</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>Panel</code></td>
+<td>N&#39;importe quelles lignes, dessinées par la fonction qu&#39;il contient</td>
+<td><code>small</code></td>
+</tr>
+<tr>
+<td><code>Frame</code></td>
+<td>Rien : le même cadre, sans requête</td>
+<td><code>small</code></td>
+</tr>
+</tbody></table>
+</div>
+<p>Chaque panneau prend aussi <code>title</code>, <code>span</code> (le nombre de colonnes occupées) et <code>actions</code> (à droite du titre) ; ceux qui ont une
+requête prennent <code>query</code> et <code>empty</code> (le texte sans résultat). Ces derniers s&#39;agrandissent, montrent leur SQL et s&#39;exportent en
+CSV. Les propriétés de <code>Panel</code> ont pour type <code>PanelProps</code>.</p>
+<ul>
+<li><code>unit</code>, de type <code>Unit</code>, vaut <code>&quot;count&quot;</code>, <code>&quot;percent&quot;</code> (0,42 s&#39;écrit 42 %), <code>&quot;duration&quot;</code> (des millisecondes) ou une fonction.</li>
+<li>Une colonne de <code>Table</code>, de type <code>Column</code>, a un <code>label</code>, et au besoin <code>right</code> et <code>render</code>. Un nombre s&#39;aligne à droite sans
+<code>right</code>.</li>
+</ul>
+<p>La mise en page tient en deux composants. <code>Grid</code> range les panneaux en <code>cols</code> colonnes, et en une seule sur un téléphone. <code>Stats</code>
+réunit des <code>Stat</code> en un bandeau de la largeur de la page.</p>
+<h2 id="composer-ses-propres-panneaux">Composer ses propres panneaux</h2>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Export</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>useRows(requête)</code></td>
+<td>Les lignes d&#39;une requête, de type <code>Result</code> : <code>rows</code> (<code>undefined</code> tant que rien n&#39;est arrivé), <code>error</code>, <code>compiled</code></td>
+</tr>
+<tr>
+<td><code>useVigie()</code></td>
+<td>Ce qui entoure la page, de type <code>Vigie</code> : <code>scope</code>, <code>format</code>, <code>link</code>, <code>messages</code>, <code>config</code>, <code>view</code></td>
+</tr>
+<tr>
+<td><code>Link</code></td>
+<td>Un lien interne, ouvert sans recharger la page. Son adresse vient de <code>link(…)</code></td>
+</tr>
+<tr>
+<td><code>Figure</code></td>
+<td>Un libellé et sa valeur, à placer dans un <code>&lt;dl&gt;</code></td>
+</tr>
+<tr>
+<td><code>Data</code></td>
+<td>Les données d&#39;un signal, reçues en JSON, affichées comme du texte</td>
+</tr>
+<tr>
+<td><code>signalColumns</code></td>
+<td>Les colonnes d&#39;une ligne de type <code>SignalRow</code>, celles de <code>Logs</code></td>
+</tr>
+</tbody></table>
+</div>
+<p><code>link</code> reçoit une destination, de type <code>Destination</code> : <code>project</code>, <code>dashboard</code>, <code>session</code>, <code>env</code>, <code>release</code>, <code>period</code>
+(<code>&quot;1h&quot;</code>, <code>&quot;24h&quot;</code>, <code>&quot;7d&quot;</code>, <code>&quot;30d&quot;</code>, <code>&quot;90d&quot;</code>) et <code>vars</code>. Ce que vous ne dites pas reste comme à l&#39;écran, à deux exceptions près :
+changer de projet ramène à l&#39;environnement <code>prod</code> et à toutes les versions ; changer de page, de projet ou ouvrir une session
+oublie les variables.</p>
+<p><code>format</code>, de type <code>Format</code>, écrit dans la langue de l&#39;instance : <code>count</code>, <code>compact</code>, <code>change</code>, <code>percent</code>, <code>duration</code>, <code>timing</code>,
+<code>score</code>, <code>clock</code>, <code>date</code>, <code>moment</code> et <code>ago</code>.</p>
+<p>Pour une page qui sert dans les deux langues, le titre de la page et celui d&#39;une variable peuvent être une fonction, de type <code>Label</code> : <code>title: (m) =&gt; m.sessions</code> prend le
+texte dans ceux de Vigie, de type <code>Messages</code>.</p>
+<p><code>react</code>, <code>react-dom</code> et <code>recharts</code> s&#39;importent directement. <code>@vigie/dashboards/ui</code> donne les composants
+<a href="https://ui.shadcn.com">shadcn/ui</a> dont Vigie est faite ; à la différence du reste, ils peuvent changer d&#39;une version à l&#39;autre.
+Une autre bibliothèque demande votre propre <code>package.json</code> et son installation dans le <code>Dockerfile</code>.</p>
+<blockquote>
+<p>Ce qu&#39;un signal contient a pu être écrit par n&#39;importe quel visiteur. React l&#39;affiche comme du texte : n&#39;en faites jamais du
+HTML avec <code>dangerouslySetInnerHTML</code>, ni l&#39;adresse d&#39;un lien.</p>
+</blockquote>
+<h2 id="titre-langue-et-couleurs">Titre, langue et couleurs</h2>
+<p><code>vigie.config.ts</code>, où tout est facultatif :</p>
+<pre class="mono" tabindex="0"><code>import { defineConfig } from &quot;@vigie/dashboards/config&quot;;
+
+export default defineConfig({
+  title: &quot;Ma boutique&quot;,
+  locale: &quot;fr&quot;,
+  theme: &quot;theme.css&quot;,
+});
+</code></pre>
+<p>En mode <code>dev</code>, relancez Vigie après un changement de ce fichier : <code>docker compose restart vigie</code>.</p>
+<p><code>theme.css</code> se charge après les couleurs de Vigie, et les redéfinit :</p>
+<pre class="mono" tabindex="0"><code>:root {
+  --primary: light-dark(#7a3cc2, #b78af0);
+  --radius: 0.25rem;
+}
+</code></pre>
+<p><code>light-dark</code> donne la couleur du mode clair, puis celle du mode sombre. Les autres noms : <code>--background</code>, <code>--foreground</code>, <code>--card</code>,
+<code>--popover</code>, <code>--muted</code>, <code>--muted-foreground</code>, <code>--border</code>, <code>--destructive</code>, <code>--warn</code>, et les couleurs des séries, <code>--event</code>,
+<code>--log</code>, <code>--metric</code> et <code>--span</code>.</p>
+<h2 id="vos-icones">Vos icônes</h2>
+<p>Vigie s&#39;installe comme une application, sur ordinateur et sur téléphone, dès qu&#39;elle est en HTTPS. Les fichiers posés dans
+<code>public/</code> remplacent les siens. Les images PNG se lisent sans mot de passe.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Fichier</th>
+<th>Taille</th>
+<th>Où il sert</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>favicon.svg</code></td>
+<td>libre</td>
+<td>Onglet et barre du bas</td>
+</tr>
+<tr>
+<td><code>icon-192.png</code>, <code>icon-512.png</code></td>
+<td>192 et 512 px</td>
+<td>Application installée</td>
+</tr>
+<tr>
+<td><code>icon-maskable-512.png</code></td>
+<td>512 px, sans transparence, dessin dans le cercle central de 409 px</td>
+<td>Android</td>
+</tr>
+<tr>
+<td><code>apple-touch-icon.png</code></td>
+<td>180 px, sans transparence</td>
+<td>iPhone et iPad</td>
+</tr>
+</tbody></table>
+</div>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/tableaux-de-bord.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

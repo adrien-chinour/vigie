@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SDK Node, documentation de Vigie</title>
+    <meta name="description" content="Côté serveur, le même paquet fait trois choses : il relaie les lots des navigateurs, envoie les signaux du serveur, et donne à Vigie de quoi lire les piles d'erreurs. Il lui faut Node 22 ou plus." />
+    <link rel="canonical" href="https://adrien-chinour.github.io/vigie/docs/sdk-node.html" />
+    <link rel="icon" href="../vigie.svg" type="image/svg+xml" />
+    <link rel="preload" href="../sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <link rel="stylesheet" href="guide.css" />
+    <script type="module" src="copy.js"></script>
+  </head>
+  <body class="water">
+    <a class="skip" href="#contenu">Aller au contenu</a>
+    <div class="page">
+      <header>
+        <a class="name" href="../"><svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 10H9L16 24L23 10H29" /></svg>Vigie</a>
+        <nav aria-label="Site"><a href="./">Documentation</a><a href="https://github.com/adrien-chinour/vigie">Code source</a></nav>
+      </header>
+      <div class="guide">
+        <nav class="menu" aria-label="Pages"><ul><li><a href="./">Commencer</a></li><li><a href="architecture.html">Architecture</a></li><li><a href="sdk-navigateur.html">SDK navigateur</a></li><li><a href="sdk-node.html" aria-current="page">SDK Node</a></li><li><a href="tableaux-de-bord.html">Écrire un tableau de bord</a></li><li><a href="interroger.html">Interroger</a></li><li><a href="commande.html">La commande vigie</a></li><li><a href="widgets.html">Widgets de téléphone</a></li><li><a href="exploiter.html">Exploiter</a></li><li><a href="vie-privee.html">Vie privée</a></li></ul></nav>
+        <nav class="inside" aria-labelledby="inside"><h2 id="inside">Sur cette page</h2><ul><li><a href="#installer">Installer</a></li><li><a href="#relayer-les-lots-du-navigateur">Relayer les lots du navigateur</a></li><li><a href="#envoyer-les-signaux-du-serveur">Envoyer les signaux du serveur</a></li><li><a href="#rattacher-une-requete-a-sa-visite">Rattacher une requête à sa visite</a></li><li><a href="#lire-les-piles-de-vos-sources">Lire les piles de vos sources</a></li><li><a href="#avant-l-arret">Avant l'arrêt</a></li><li><a href="#sans-ce-sdk">Sans ce SDK</a></li></ul></nav>
+        <main id="contenu">
+<h1>SDK Node</h1>
+<p>Côté serveur, le même paquet fait trois choses : il relaie les lots des navigateurs, envoie les signaux du serveur, et donne à
+Vigie de quoi lire les piles d&#39;erreurs. Il lui faut Node 22 ou plus.</p>
+<h2 id="installer">Installer</h2>
+<pre class="mono" tabindex="0"><code>npm install @adrien-chinour/vigie
+</code></pre>
+<pre class="mono" tabindex="0"><code>import { createVigie } from &quot;@adrien-chinour/vigie/node&quot;;
+
+export const vigie = createVigie({
+  release: &quot;1.0.0&quot;,
+  endpoint: process.env.VIGIE_URL,
+  key: process.env.VIGIE_KEY,
+});
+</code></pre>
+<p>La clé se crée <a href="./#donner-une-cle-a-un-projet">une fois par projet et par environnement</a>. Sans adresse ou sans clé,
+rien n&#39;est envoyé et rien n&#39;échoue : votre poste de développement peut s&#39;en passer.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>release</code></td>
+<td>Version de l&#39;application. La même que dans le navigateur</td>
+</tr>
+<tr>
+<td><code>endpoint</code></td>
+<td>L&#39;adresse de Vigie, sans chemin</td>
+</tr>
+<tr>
+<td><code>key</code></td>
+<td>La clé d&#39;écriture. Elle fixe le projet et l&#39;environnement</td>
+</tr>
+<tr>
+<td><code>catalog</code></td>
+<td>Types des événements, voir <a href="sdk-navigateur.html#decrire-vos-evenements">le catalogue</a></td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td>Fonction ; <code>false</code> coupe les signaux du serveur, pas le relais</td>
+</tr>
+</tbody></table>
+</div>
+<h2 id="relayer-les-lots-du-navigateur">Relayer les lots du navigateur</h2>
+<p>Une route <code>POST</code> prend le corps reçu, le passe à <code>relay</code>, et répond le statut rendu. Avec le seul Node :</p>
+<pre class="mono" tabindex="0"><code>import { createServer } from &quot;node:http&quot;;
+import { createVigie } from &quot;@adrien-chinour/vigie/node&quot;;
+
+const vigie = createVigie({
+  release: &quot;1.0.0&quot;,
+  endpoint: process.env.VIGIE_URL,
+  key: process.env.VIGIE_KEY,
+});
+
+createServer(async (req, res) =&gt; {
+  if (req.method !== &quot;POST&quot; || req.url !== &quot;/api/vigie&quot;) return res.writeHead(404).end();
+  let body = &quot;&quot;;
+  try {
+    for await (const chunk of req.setEncoding(&quot;utf8&quot;)) {
+      body += chunk;
+      if (body.length &gt; 256 * 1024) return res.writeHead(413, { Connection: &quot;close&quot; }).end();
+    }
+  } catch {
+    return; // Le visiteur a coupé la connexion.
+  }
+  res.writeHead(await vigie.relay(body, req.socket.remoteAddress ?? &quot;&quot;)).end();
+}).listen(8080);
+</code></pre>
+<p>Le <code>try</code> compte : sans lui, une connexion coupée au milieu d&#39;un envoi arrêterait votre serveur.</p>
+<p>Le second argument, l&#39;adresse du visiteur, ne sert qu&#39;à limiter son débit : elle n&#39;est ni gardée ni envoyée. Derrière un proxy,
+donnez l&#39;adresse que ce proxy vous transmet, sinon tous vos visiteurs partagent la même limite.</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Statut</th>
+<th>Sens</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>202</td>
+<td>Vigie a reçu le lot</td>
+</tr>
+<tr>
+<td>204</td>
+<td>Vigie n&#39;est pas configurée, le lot est jeté</td>
+</tr>
+<tr>
+<td>400, 413</td>
+<td>Lot mal formé ou trop gros ; le navigateur le jette</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Plus de 120 lots en 10 minutes pour cette adresse</td>
+</tr>
+<tr>
+<td>503</td>
+<td>Vigie n&#39;a pas répondu en 2 secondes, ou a refusé la clé ; le navigateur réessaiera</td>
+</tr>
+</tbody></table>
+</div>
+<p>Laissez cette route ouverte sans connexion si vos pages le sont : le SDK du navigateur n&#39;envoie que des signaux.</p>
+<h2 id="envoyer-les-signaux-du-serveur">Envoyer les signaux du serveur</h2>
+<p><code>event</code>, <code>metric</code>, <code>log</code> et <code>error</code> sont ceux du <a href="sdk-navigateur.html#envoyer-les-votres">navigateur</a>. S&#39;y ajoutent les durées :</p>
+<pre class="mono" tabindex="0"><code>const orders = await vigie.span(&quot;orders.list&quot;, () =&gt; db.list(), { source: &quot;cache&quot; });
+
+vigie.timing(&quot;queue.wait&quot;, 87);
+</code></pre>
+<p><code>span</code> rend ce que rend la fonction. Il note la durée avec <code>ok: true</code> ou <code>ok: false</code>, et laisse passer l&#39;erreur : c&#39;est à
+celui qui l&#39;attrape de l&#39;envoyer. <code>timing</code> prend une durée déjà mesurée, en millisecondes. La page Performances lit les deux.</p>
+<p>Donnez à une durée le nom d&#39;une opération, pas d&#39;une adresse : <code>GET /orders/:id</code>, et non <code>GET /orders/1042</code>.</p>
+<h2 id="rattacher-une-requete-a-sa-visite">Rattacher une requête à sa visite</h2>
+<p><code>vigie.request(headers)</code> rend les mêmes méthodes, rattachées à la session du visiteur quand le navigateur l&#39;a jointe avec
+<a href="sdk-navigateur.html#relier-le-navigateur-au-serveur"><code>vigie.headers()</code></a>. Tous les signaux d&#39;une même requête partagent aussi une
+<code>trace</code>.</p>
+<pre class="mono" tabindex="0"><code>app.post(&quot;/api/orders&quot;, async (req, res) =&gt; {
+  const seen = vigie.request(req.headers);
+  try {
+    res.json(await seen.span(&quot;POST /api/orders&quot;, () =&gt; createOrder(req.body)));
+  } catch (error) {
+    seen.error(error);
+    res.status(500).end();
+  }
+});
+</code></pre>
+<p>Elle accepte les en-têtes de Node comme ceux de <code>fetch</code>.</p>
+<h2 id="lire-les-piles-de-vos-sources">Lire les piles de vos sources</h2>
+<p>Un code publié est réduit : ses erreurs pointent vers <code>index-Bx3f.js:1:48213</code>. Avec Vite, deux lignes suffisent. À la
+construction :</p>
+<pre class="mono" tabindex="0"><code>import { defineConfig } from &quot;vite&quot;;
+import { sourceMaps } from &quot;@adrien-chinour/vigie/vite&quot;;
+
+export default defineConfig({
+  plugins: [sourceMaps(&quot;dist-maps&quot;)],
+});
+</code></pre>
+<p>Le greffon produit les source maps et les sort des fichiers publiés. Livrez le dossier <code>dist-maps</code> avec votre serveur, qui les
+donne à Vigie au démarrage :</p>
+<pre class="mono" tabindex="0"><code>const sent = await vigie.sourceMaps(&quot;dist-maps&quot;);
+</code></pre>
+<ul>
+<li><code>release</code> doit être le même dans le navigateur et sur le serveur : c&#39;est lui qui relie une pile à sa source map.</li>
+<li>Une erreur reçue avant ses source maps garde sa pile d&#39;origine.</li>
+<li>Vigie les garde 180 jours. <code>sent</code> compte les fichiers reçus ; un échec n&#39;arrête pas votre serveur.</li>
+</ul>
+<h2 id="avant-l-arret">Avant l&#39;arrêt</h2>
+<p>Les signaux partent par lots, toutes les 30 secondes. Envoyez ce qui reste avant de quitter, ou à la fin d&#39;une fonction sans
+serveur :</p>
+<pre class="mono" tabindex="0"><code>process.once(&quot;SIGTERM&quot;, async () =&gt; {
+  await vigie.flush();
+  process.exit(0);
+});
+</code></pre>
+<h2 id="sans-ce-sdk">Sans ce SDK</h2>
+<p>Le format est ouvert : n&#39;importe quel langage peut écrire en HTTP.</p>
+<pre class="mono" tabindex="0"><code>curl -X POST &quot;$VIGIE_URL/ingest/v1&quot; \
+  -H &quot;Authorization: Bearer $VIGIE_KEY&quot; \
+  -d &quot;{\&quot;id\&quot;:\&quot;lot-0001\&quot;,\&quot;sentAt\&quot;:$(date +%s000),\&quot;source\&quot;:\&quot;server\&quot;,\&quot;release\&quot;:\&quot;1.0.0\&quot;,\&quot;signals\&quot;:[
+    {\&quot;t\&quot;:$(date +%s000),\&quot;kind\&quot;:\&quot;event\&quot;,\&quot;name\&quot;:\&quot;backup_done\&quot;,\&quot;data\&quot;:{\&quot;mb\&quot;:120}}]}&quot;
+</code></pre>
+<p>Changez <code>id</code> à chaque lot : deux lots du même identifiant comptent pour un seul. Le format complet est dans
+<a href="https://github.com/adrien-chinour/vigie/blob/main/docs/SPEC.md">la conception</a>, et ses limites dans
+<a href="architecture.html#ce-que-le-collecteur-accepte">l&#39;architecture</a>.</p>
+
+          <p class="edit"><a href="https://github.com/adrien-chinour/vigie/blob/main/docs/guide/sdk-node.md">Voir la source de cette page</a></p>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>
