@@ -1,5 +1,5 @@
 import type { Catalog, Options, Reporter } from "./core.ts";
-import { Core, randomId, reporter } from "./core.ts";
+import { clean, Core, randomId, reporter } from "./core.ts";
 import { watchVitals } from "./vitals.ts";
 
 export { defineCatalog } from "./core.ts";
@@ -93,7 +93,7 @@ function watchPages(core: Core, route: (url: URL) => string): void {
       const path = route(new URL(location.href));
       if (path === last) return;
       last = path;
-      core.add("event", "page_view", { data: { path } });
+      core.add("event", "page_view", { data: clean({ path }) ?? {} });
     } catch {
       // The application's own function failed: no page view.
     }
@@ -131,7 +131,11 @@ export function createVigie<const C extends Catalog = Catalog>(options: BrowserO
       } catch {
         // The application's own function failed.
       }
-      return { session, ...(device ? { device } : {}), ...(user ? { subject: user } : {}) };
+      return {
+        session,
+        ...(device && typeof device === "string" ? { device } : {}),
+        ...(user && typeof user === "string" ? { subject: user } : {}),
+      };
     },
     async send(body, closing) {
       const res = await fetch(endpoint, {

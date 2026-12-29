@@ -1,5 +1,5 @@
 import type { Batch, Data, Kind, Level, Signal, Source, Value } from "./protocol.ts";
-import { LIMITS } from "./protocol.ts";
+import { cut, LIMITS } from "./protocol.ts";
 
 type FieldType = "string" | "number" | "boolean" | "string?" | "number?" | "boolean?";
 type TypeOf<F> = F extends `string${string}` ? string : F extends `number${string}` ? number : boolean;
@@ -55,8 +55,12 @@ export interface Platform {
 
 /** Signals per batch, under the collector's limit. */
 export const BATCH = 150;
-/** Characters per batch: a request sent while the page closes is limited to 64 KB. */
-export const BATCH_CHARS = 48_000;
+/** Bytes that may leave with a page that closes, all requests together: browsers refuse what goes past 64 KB. */
+const CLOSING_BYTES = 60_000;
+/** More, for a small batch only: the end of the session may come just after a page hidden with a long queue. */
+const LAST_BYTES = 2_000;
+/** Bytes per batch, its envelope aside: two full ones leave with the page. */
+const BATCH_BYTES = 28_000;
 /** Signals kept while nothing answers; the oldest go first. */
 export const MAX_QUEUE = 600;
 export const FLUSH_EVERY = 30_000;
@@ -64,13 +68,16 @@ export const ERROR_DELAY = 1_000;
 const SAME_ERROR = 5;
 const ALL_ERRORS = 50;
 
-const cut = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
+const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
-function clean(extra: Extra | undefined): Data | undefined {
+/** Keeps what the collector does: a value that JSON refuses (`BigInt`, a loop) would block the whole queue. */
+export function clean(extra: Extra | undefined): Data | undefined {
   if (!extra) return undefined;
   const data: Data = {};
-  for (const [key, value] of Object.entries(extra))
-    if (value !== undefined) data[key] = typeof value === "string" ? cut(value, LIMITS.text) : value;
+  for (const [key, value] of Object.entries(extra)) {
+    if (typeof value === "string") data[key] = cut(value, LIMITS.text);
+    else if (typeof value === "number" || typeof value === "boolean") data[key] = value;
+  }
   return data;
 }
 
@@ -78,9 +85,9 @@ function clean(extra: Extra | undefined): Data | undefined {
 export function describe(error: unknown): { name: string; message: string; stack?: string } {
   if (error instanceof Error)
     return {
-      name: cut(error.name || "Error", LIMITS.name),
-      message: cut(error.message, LIMITS.message),
-      ...(error.stack ? { stack: cut(error.stack, LIMITS.stack) } : {}),
+      name: cut(String(error.name || "Error"), LIMITS.name),
+      message: cut(String(error.message), LIMITS.message),
+      ...(error.stack ? { stack: cut(String(error.stack), LIMITS.stack) } : {}),
     };
   let message: string;
   try {
@@ -96,7 +103,10 @@ export class Core {
   private queue: Signal[] = [];
   /** Batches already built: sent again as they are, so that the database recognises a copy. */
   private batches: Batch[] = [];
-  private sending = false;
+  /** The last sending asked for, while it runs. False once settled: the server does not answer. */
+  private sending: Promise<boolean> | undefined;
+  /** Bytes on their way with a page that closes. */
+  private leaving = 0;
   private soon = false;
   private errors = { since: 0, all: 0, same: new Map<string, number>() };
   private readonly options: Options;
@@ -180,11 +190,11 @@ export class Core {
 
   private build(): void {
     while (this.queue.length) {
-      let chars = 0;
+      let bytes = 0;
       let count = 0;
       for (const signal of this.queue) {
-        chars += JSON.stringify(signal).length;
-        if (count === BATCH || (count > 0 && chars > BATCH_CHARS)) break;
+        bytes += bytesOf(JSON.stringify(signal)) + 1;
+        if (count === BATCH || (count > 0 && bytes > BATCH_BYTES)) break;
         count++;
       }
       this.batches.push({
@@ -200,54 +210,78 @@ export class Core {
 
   /** True when the batch is settled: stored, or refused for good. */
   private async deliver(batch: Batch, closing: boolean): Promise<boolean> {
+    let size = 0;
     try {
-      const { ok, status } = await this.platform.send(
-        JSON.stringify({ ...batch, sentAt: this.platform.now() }),
-        closing,
-      );
+      const body = JSON.stringify({ ...batch, sentAt: this.platform.now() });
+      if (closing) {
+        const bytes = bytesOf(body);
+        // Past the limit the browser would refuse it: it waits, in case the page comes back.
+        if (this.leaving + bytes > CLOSING_BYTES + (bytes < LAST_BYTES ? LAST_BYTES : 0)) return false;
+        this.leaving += size = bytes;
+      }
+      const { ok, status } = await this.platform.send(body, closing);
       if (!ok && status !== 400 && status !== 413) return false;
     } catch {
       return false;
+    } finally {
+      this.leaving -= size;
     }
     this.batches = this.batches.filter((b) => b !== batch);
     return true;
   }
 
+  /** Sends what waits, one batch after the other. False at the first failure, where it stops. */
+  private async drain(): Promise<boolean> {
+    try {
+      let ok = true;
+      if (this.enabled) this.build();
+      for (const batch of this.batches) {
+        // The user may refuse while a batch travels: those that follow must not leave.
+        if (!ok || !this.enabled) break;
+        if (this.batches.includes(batch)) ok = await this.deliver(batch, false);
+      }
+      if (!this.enabled) this.clear();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   /**
-   * Sends what waits, one batch after the other, and stops at the first failure. `closing`: the page is going away,
-   * so every request leaves at once; one already on its way leaves again, and the database drops the copy.
+   * Resolves once what waited is sent, or could not be. A call made during another takes its turn after it, and gives
+   * up with it: when the server is down, nobody waits for more than one request. `closing`: the page is going away,
+   * so every request leaves at once, the newest signals first, as far as the browser allows; one already on its way
+   * leaves again, and the database drops the copy.
    */
   async flush(closing = false): Promise<void> {
     try {
       if (!this.enabled) return this.clear();
       if (closing) {
         this.build();
-        await Promise.all(this.batches.map((b) => this.deliver(b, true)));
+        await Promise.all([...this.batches].reverse().map((b) => this.deliver(b, true)));
         return;
       }
-      if (this.sending) return;
-      this.sending = true;
-      try {
-        this.build();
-        for (const batch of this.batches) if (!(await this.deliver(batch, false))) break;
-      } finally {
-        this.sending = false;
-      }
+      const turn = this.sending?.then((ok) => ok && this.drain()) ?? this.drain();
+      this.sending = turn;
+      await turn;
+      if (this.sending === turn) this.sending = undefined;
     } catch {
       // Never the application's problem.
     }
   }
 }
 
+/** Runs what an application asked. A failure here is never its problem. */
+export function safe(job: () => void): void {
+  try {
+    job();
+  } catch {
+    // Said nowhere: the SDK does not report itself.
+  }
+}
+
 /** The calls an application makes. `scope` is set on every signal: the session and trace of a request. */
 export function reporter<C extends Catalog>(core: Core, scope: Partial<Signal> = {}): Reporter<C> {
-  const safe = (job: () => void): void => {
-    try {
-      job();
-    } catch {
-      // Never the application's problem.
-    }
-  };
   const add = (kind: Kind, name: string, extra: Extra | undefined, rest: Partial<Signal> = {}): void =>
     safe(() => {
       const data = clean(extra);
@@ -255,10 +289,14 @@ export function reporter<C extends Catalog>(core: Core, scope: Partial<Signal> =
     });
   const log =
     (level: Level) =>
-    (name: string, extra: Extra & { message?: string } = {}): void => {
-      const { message, ...data } = extra;
-      add("log", name, data, { level, ...(message ? { message: cut(message, LIMITS.message) } : {}) });
-    };
+    (name: string, extra?: Extra & { message?: string }): void =>
+      safe(() => {
+        const { message, ...data } = extra ?? {};
+        add("log", name, data, {
+          level,
+          ...(message && typeof message === "string" ? { message: cut(message, LIMITS.message) } : {}),
+        });
+      });
   return {
     event: (name, ...args: [data?: Extra]) => add("event", name, args[0]),
     error: (error, extra) => safe(() => core.addError(error, extra, scope)),

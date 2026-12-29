@@ -559,6 +559,29 @@ it("reads the stacks of a build with the map its server sent", async () => {
   expect(asked.status).toBe(400);
 });
 
+it("stores a text whose emoji was cut in two, and the rest of its batch", async () => {
+  const wave = (length: number) => `${"x".repeat(length)}🌊`;
+  const res = await send({
+    id: "batch-emoji",
+    release: "3.0.0",
+    signals: [
+      { t: Date.now(), kind: "log", name: "cut_here", message: wave(499), data: { text: wave(159) } },
+      { t: Date.now(), kind: "log", name: "cut_there", message: "m\ud83c", data: { text: "d\ud83c" } },
+      { t: Date.now(), kind: "event", name: "whole", data: { text: "🌊" } },
+    ],
+  });
+  expect(res.status).toBe(202);
+  const rows = await read<{ name: string; message: string; text: string }>(
+    sql`SELECT name, message, data.text::String AS text FROM signals WHERE ${filters} ORDER BY seq`,
+    { release: "3.0.0" },
+  );
+  expect(rows).toEqual([
+    { name: "cut_here", message: "x".repeat(499), text: "x".repeat(159) },
+    { name: "cut_there", message: "m", text: "d" },
+    { name: "whole", message: "", text: "🌊" },
+  ]);
+});
+
 it("imports a history once, and tells who was there before the period", async () => {
   const old = Date.now() - 40 * 86_400_000;
   const at = (received_at: number, device: string) =>

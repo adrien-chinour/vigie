@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentOf, createVigie, deviceId } from "./browser.ts";
 import type { Batch } from "./protocol.ts";
+import { LEVELS } from "./protocol.ts";
 
 const DAY = 86_400_000;
 
@@ -146,4 +147,33 @@ it("reports each route once, never the address", async () => {
     "/home",
   ]);
   expect(JSON.stringify(signals)).not.toContain("secret");
+});
+
+const wrongs = [null, undefined, {}, 10n, Object.create(null)] as never[];
+it.each(wrongs.map((w) => [w]))("lets no exception out of a call with %o", async (wrong) => {
+  const vigie = createVigie(options);
+  vigie.event(wrong, wrong);
+  vigie.event("e", wrong);
+  vigie.error(wrong, wrong);
+  vigie.metric(wrong, wrong, wrong);
+  vigie.metric("m", 1, wrong);
+  for (const level of LEVELS) {
+    vigie.log[level](wrong, wrong);
+    vigie.log[level]("l", wrong);
+  }
+  expect(vigie.headers()).toHaveProperty("X-Vigie-Session");
+  await vigie.flush(wrong);
+  expect(batches().flatMap((b) => b.signals.map((s) => s.name))).toEqual(
+    expect.arrayContaining(["session_start", "e", "m", "l"]),
+  );
+});
+
+it("sends on, whatever the functions of the application return", async () => {
+  vi.stubGlobal("history", { pushState: () => {} });
+  vi.stubGlobal("location", { href: "http://x/", hostname: "x" });
+  const odd = () => 10n as never;
+  const vigie = createVigie({ ...options, route: odd, subject: odd, device: odd });
+  vigie.event("good");
+  await vigie.flush();
+  expect(batches()[0]?.signals.map((s) => s.name)).toContain("good");
 });

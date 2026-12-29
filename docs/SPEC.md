@@ -177,8 +177,9 @@ await vigie.flush(); // avant l'arrêt, ou en fin d'invocation Lambda
 ### Comportement
 
 
-- **File et lots** : envoi toutes les 30 s, quand la page est masquée et à sa fermeture. 150 signaux par lot au plus, et
-  moins de 64 Ko à la fermeture, limite du navigateur. Une erreur part au bout d'une seconde.
+- **File et lots** : envoi toutes les 30 s, quand la page est masquée et à sa fermeture. 150 signaux et 28 Ko par lot au
+  plus. À la fermeture, les lots partent ensemble et le navigateur limite leur somme à 64 Ko : les plus récents d'abord, le reste
+  attend un éventuel retour sur la page. Une erreur part au bout d'une seconde.
 - **Hors ligne** : 600 signaux gardés en mémoire au plus, les plus anciens partent d'abord.
 - **Renvoi sans doublon** : un lot reçoit un identifiant à sa constitution. En cas d'échec il est renvoyé tel quel, avec
   le même identifiant, et la base écarte la copie.

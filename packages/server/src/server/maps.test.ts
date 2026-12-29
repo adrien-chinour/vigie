@@ -56,6 +56,13 @@ it("leaves a stack without a map, and looks again later or when the map comes", 
   expect(query).toHaveBeenCalledTimes(3);
 });
 
+it("shows a long line of code without half of an emoji", async () => {
+  const line = `${"x".repeat(159)}🌊`;
+  const { maps } = setup([{ map: map.replace("  return hull.of(ship);", line) }]);
+  const read = await maps.read("game", "1", `Error: x\n    at a (${url}:1:3)`);
+  expect(read.split("\n").at(-1)).toBe(`        > ${"x".repeat(159)}`);
+});
+
 it("refuses what is not a source map", () => {
   for (const wrong of ["null", "{}", '{"version":3}', "x"]) expect(() => parseMap(wrong)).toThrow();
 });

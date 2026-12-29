@@ -21,6 +21,11 @@ export const LIMITS = {
   stack: 8 * 1024,
 } as const;
 
+/** Cuts a text without leaving half of an emoji: the database refuses such a half, and the whole batch with it. */
+export const cut = (text: string, max: number): string => text.slice(0, max).replace(/[\ud800-\udbff]$/, "");
+/** The same, for what comes from outside: the SDKs already published may have cut an emoji. */
+const received = (text: string, max: number): string => cut(text, max).toWellFormed();
+
 export interface Signal {
   /** Client time, ms since epoch. */
   t: number;
@@ -73,7 +78,7 @@ function parseData(x: unknown): Data | undefined {
   let count = 0;
   for (const [key, v] of Object.entries(x)) {
     if (!KEY.test(key)) continue;
-    if (typeof v === "string") out[key] = v.slice(0, LIMITS.text);
+    if (typeof v === "string") out[key] = received(v, LIMITS.text);
     else if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) out[key] = v;
     else continue;
     if (++count === LIMITS.keys) break;
@@ -90,13 +95,13 @@ function parseSignal(x: unknown): Signal | null {
   const value = typeof x.value === "number" && Number.isFinite(x.value) ? x.value : undefined;
   if (value === undefined && (kind === "metric" || kind === "span")) return null;
 
-  const signal: Signal = { t: Math.round(x.t), kind, name: x.name };
+  const signal: Signal = { t: Math.round(x.t), kind, name: x.name.toWellFormed() };
   const level = oneOf(LEVELS, x.level);
   const data = parseData(x.data);
   if (level) signal.level = level;
   if (value !== undefined) signal.value = value;
-  if (typeof x.message === "string") signal.message = x.message.slice(0, LIMITS.message);
-  if (typeof x.stack === "string") signal.stack = x.stack.slice(0, LIMITS.stack);
+  if (typeof x.message === "string") signal.message = received(x.message, LIMITS.message);
+  if (typeof x.stack === "string") signal.stack = received(x.stack, LIMITS.stack);
   if (isId(x.session)) signal.session = x.session;
   if (isId(x.trace)) signal.trace = x.trace;
   if (data) signal.data = data;
