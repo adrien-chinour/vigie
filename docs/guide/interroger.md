@@ -43,7 +43,8 @@ quatre ne lit que ce qu'il faut. `time` vient de l'appareil, et sert à ordonner
 
 ## Dans un tableau de bord
 
-`${filters}` écrit pour vous le projet, l'environnement, la version et la période :
+`${filters}` écrit pour vous le projet, l'environnement, la version et la période, et écarte
+[vos propres appareils](tableaux-de-bord.md#ne-pas-compter-vos-propres-appareils) :
 
 ```tsx
 sql`SELECT count() AS orders FROM signals WHERE name = 'order_paid' AND ${filters}`
@@ -70,6 +71,14 @@ sql`
   SELECT count() AS newcomers FROM (
     SELECT device FROM signals WHERE device != '' AND ${history} GROUP BY device HAVING min(${period})
   )`
+```
+
+`vigie sql` n'écarte rien d'elle-même. La table `own_devices`, aux colonnes `project` et `device`, contient les appareils marqués :
+
+```sql
+SELECT uniqExact(device) AS visitors FROM signals
+WHERE project = 'shop' AND device != ''
+  AND device NOT IN (SELECT device FROM own_devices WHERE project = 'shop')
 ```
 
 Pour voir la requête finale d'un panneau, agrandissez-le et ouvrez **Query**, ou **Requête** en français.

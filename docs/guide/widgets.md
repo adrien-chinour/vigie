@@ -33,7 +33,9 @@ ne donne rien d'autre. Les requêtes sont figées à la création ; personne ne 
 ## Retirer un widget
 
 Le même bouton liste les widgets du projet. Supprimer l'un d'eux ferme son adresse aussitôt ; le widget du téléphone n'a plus rien à
-lire. Changer un tableau de bord ne change pas les widgets déjà créés : supprimez et recréez.
+lire. Changer un tableau de bord ne change pas les widgets déjà créés : supprimez et recréez. Un appareil
+[marqué comme le vôtre](tableaux-de-bord.md#ne-pas-compter-vos-propres-appareils) sort en revanche aussitôt de leurs chiffres, sauf pour
+un widget créé avant la version qui l'a permis, ou avec la case « Avec mes appareils » cochée.
 
 ## Dans vos propres pages
 

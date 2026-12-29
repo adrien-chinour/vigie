@@ -38,6 +38,8 @@ export interface Dashboard<V extends Variables = Variables> {
   project?: string;
   /** Place in the menu, lowest first. 100 by default. */
   order?: number;
+  /** Counts every device, one's own included, and does not offer to choose. */
+  everyone?: boolean;
   /** What the viewer can choose, kept in the address. */
   variables?: V;
   /** A React component: hooks are allowed. */

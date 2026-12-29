@@ -56,9 +56,13 @@ l'environnement, qui l'emporte :
 | `--since` | La période jusqu'à maintenant : `90m`, `24h`, `7d` | Selon la commande |
 | `--env` | L'environnement | `prod` ; tous pour `vigie error` |
 | `--release` | Une seule version | Toutes |
+| `--with-mine` | Compte aussi [vos propres appareils](tableaux-de-bord.md#ne-pas-compter-vos-propres-appareils) | Non |
 | `--json` | Une réponse pour un programme : `{ "notice": …, "data": … }` | Du texte |
 
 Les dates affichées sont en UTC. Une commande qui échoue rend le code 1.
+
+`vigie errors`, `error`, `logs` et `session` comptent toujours tous les appareils, et `vigie status` toutes les erreurs. Une commande plus
+récente que Vigie demande de la mettre à jour, ou d'ajouter `--with-mine`.
 
 ## vigie status
 

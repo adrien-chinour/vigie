@@ -98,6 +98,10 @@ async function seed(): Promise<void> {
     });
   await send("shop", { session: "session-dev", signals: visit(1) }, "dev");
   await send("blog", { session: "session-blog", device: "device-blog", signals: visit(1) });
+  // Two devices, one of which a test marks: nobody else counts on their figures.
+  for (const who of ["mine", "other"])
+    await send("own", { session: `session-${who}`, device: `device-${who}`, signals: visit(1) });
+  await send("own", { session: "session-nobody", signals: visit(1) });
   await send("trap", {
     session: "session-trap",
     signals: [

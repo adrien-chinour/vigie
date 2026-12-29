@@ -9,6 +9,7 @@ import { browsersOf, errorGroups, occurrences } from "../../questions.ts";
 export default defineDashboard({
   title: (m) => m.errors,
   project: "*",
+  everyone: true,
   order: 30,
   variables: { search: text((m) => m.filterErrors), new: toggle((m) => m.newOnly) },
   render: (values) => <Errors search={values.search} fresh={values.new} />,

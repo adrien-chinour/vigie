@@ -61,7 +61,7 @@ export interface Batch {
 
 export class InvalidBatch extends Error {}
 
-const ID = /^[A-Za-z0-9_-]{6,64}$/;
+export const ID = /^[A-Za-z0-9_-]{6,64}$/;
 export const RELEASE = /^[0-9A-Za-z.+_-]{1,40}$/;
 const KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 // oxlint-disable-next-line no-control-regex -- control characters are what it looks for

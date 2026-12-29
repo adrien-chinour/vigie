@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
-import { InvalidBatch, LIMITS, parseBatch, RELEASE } from "@adrien-chinour/vigie/protocol";
+import { ID, InvalidBatch, LIMITS, parseBatch, RELEASE } from "@adrien-chinour/vigie/protocol";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -14,7 +14,7 @@ import type { ClickHouse, Value } from "./clickhouse.ts";
 import { ClickHouseError, isValue } from "./clickhouse.ts";
 import type { Key } from "./ingest.ts";
 import { importToken, isKey, readImport } from "./import.ts";
-import { hashKey, toRows } from "./ingest.ts";
+import { hashKey, isName, toRows } from "./ingest.ts";
 import { FILE, Maps, parseMap } from "./maps.ts";
 import { ICONS, manifest, serviceWorker } from "./pwa.ts";
 import { page, PAGE_SCRIPT, promptOf } from "./widget-page.ts";
@@ -274,6 +274,24 @@ export function createApp(options: AppOptions): Hono {
     const { id } = c.req.param();
     if (!UUID.test(id)) return c.json({ error: "no such widget" }, 404);
     await widgets.remove(id);
+    return c.body(null, 204);
+  });
+
+  // One's own devices, left out of the use. Another site cannot send these methods without being asked first.
+  app.on(["PUT", "DELETE"], "/api/devices/:project/:device", async (c) => {
+    const { project, device } = c.req.param();
+    if (!isName(project) || !ID.test(device)) return c.json({ error: "invalid project or device" }, 400);
+    try {
+      if (c.req.method === "PUT") await writer.insert("own_devices", [{ project, device }], "");
+      else
+        await writer.run(
+          "DELETE FROM own_devices WHERE project = {project:String} AND device = {device:String}",
+          { project, device },
+        );
+    } catch (e) {
+      log(`device not marked: ${String(e)}`);
+      return c.json({ error: "try again" }, 503);
+    }
     return c.body(null, 204);
   });
 

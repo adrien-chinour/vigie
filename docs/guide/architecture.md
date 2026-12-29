@@ -125,7 +125,7 @@ La traduction a lieu une fois, à l'arrivée. Une erreur reçue avant ses source
 Un tableau de bord est un composant React qui contient ses requêtes SQL. La page les envoie telles quelles à `/api/query`, qui
 les exécute avec un compte à part :
 
-- il ne lit que la table `signals`, et ne peut rien écrire ;
+- il ne lit que les tables `signals` et `own_devices`, celle de vos propres appareils, et ne peut rien écrire ;
 - une requête s'arrête à 10 secondes, 500 Mo de mémoire ou 10 000 lignes ;
 - une valeur choisie à l'écran voyage à côté du texte de la requête, jamais dedans.
 
@@ -137,8 +137,8 @@ projets : une instance a un seul compte.
 | Porte | Ce qu'il faut présenter | Ce que cela ouvre |
 |---|---|---|
 | Écriture, `/ingest/v1` | La clé du projet | Écrire dans ce projet et cet environnement, rien lire |
-| Pages et API | Le compte d'administration | Tout lire, importer, créer des widgets |
-| `/api/query` | Un jeton de lecture, ou le compte d'administration | Lire `signals`, rien écrire |
+| Pages et API | Le compte d'administration | Tout lire, importer, créer des widgets, marquer ses appareils |
+| `/api/query` | Un jeton de lecture, ou le compte d'administration | Lire `signals` et `own_devices`, rien écrire |
 | Widget, `/w/…` | Son adresse, impossible à deviner | Les chiffres choisis pour lui |
 
 Vigie ne garde que l'empreinte des clés et des jetons. Elle ne chiffre pas elle-même ses échanges : en ligne, elle se place

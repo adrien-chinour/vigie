@@ -72,3 +72,8 @@ it.each([
   await expect(read(args, answering([]))).rejects.toThrow(UsageError);
   await expect(read(args, answering([]))).rejects.toThrow(message);
 });
+
+it("says what to do when Vigie is too old to know one's own devices", async () => {
+  const old = () => Promise.reject(new Error("HTTP 400 Unknown table expression identifier 'own_devices'"));
+  await expect(read(["perf", "shop"], old)).rejects.toThrow(/older than this command.*--with-mine/);
+});

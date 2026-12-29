@@ -7,6 +7,7 @@ import type { SignalRow } from "./signals.tsx";
 import { KIND_COLORS, signalColumns, SignalList } from "./signals.tsx";
 import { sql } from "./sql.ts";
 import { Frame, Stats } from "./panels.tsx";
+import { Button } from "./ui/button.tsx";
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group.tsx";
 
 const LIMIT = 5000;
@@ -61,28 +62,31 @@ export function Session() {
               <Frame
                 title={<span className="font-mono text-sm font-normal">{view.session}</span>}
                 actions={
-                  <ToggleGroup
-                    type="multiple"
-                    variant="outline"
-                    size="sm"
-                    aria-label={messages.shownKinds}
-                    className="flex-wrap max-sm:hidden"
-                    value={kinds.filter((k) => !hidden.includes(k))}
-                    onValueChange={(on) => setHidden(kinds.filter((k) => !on.includes(k)))}
-                  >
-                    {kinds
-                      .filter((kind) => rows.some((r) => r.kind === kind))
-                      .map((kind) => (
-                        <ToggleGroupItem
-                          key={kind}
-                          value={kind}
-                          className="font-normal data-[state=off]:opacity-50"
-                        >
-                          <span className={cn("size-2 rounded-full", KIND_COLORS[kind])} aria-hidden />
-                          {messages.kinds[kind]}
-                        </ToggleGroupItem>
-                      ))}
-                  </ToggleGroup>
+                  <>
+                    <OwnDevice />
+                    <ToggleGroup
+                      type="multiple"
+                      variant="outline"
+                      size="sm"
+                      aria-label={messages.shownKinds}
+                      className="flex-wrap max-sm:hidden"
+                      value={kinds.filter((k) => !hidden.includes(k))}
+                      onValueChange={(on) => setHidden(kinds.filter((k) => !on.includes(k)))}
+                    >
+                      {kinds
+                        .filter((kind) => rows.some((r) => r.kind === kind))
+                        .map((kind) => (
+                          <ToggleGroupItem
+                            key={kind}
+                            value={kind}
+                            className="font-normal data-[state=off]:opacity-50"
+                          >
+                            <span className={cn("size-2 rounded-full", KIND_COLORS[kind])} aria-hidden />
+                            {messages.kinds[kind]}
+                          </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
+                  </>
                 }
               >
                 <SignalList rows={rows.filter((r) => !hidden.includes(r.kind))} start={start} />
@@ -97,5 +101,49 @@ export function Session() {
         }}
       </Rows>
     </div>
+  );
+}
+
+/** Marks the device of the session as one's own: it no longer counts in the use of the project. */
+function OwnDevice() {
+  const { view, messages } = useVigie();
+  const { project, env, session } = view;
+  const [found] =
+    useRows(sql<{ device: string; own: boolean }>`
+      SELECT device, toBool(device IN (SELECT device FROM own_devices WHERE project = ${project})) AS own
+      FROM signals
+      WHERE project = ${project} AND env = ${env} AND session = ${session} AND device != ''
+      ORDER BY device LIMIT 1`).rows ?? [];
+  /** Since the page was read. */
+  const [marked, setMarked] = useState<boolean>();
+  const [state, setState] = useState<"" | "sending" | "failed">("");
+  if (!found) return null;
+  const own = marked ?? found.own;
+  const change = async (): Promise<void> => {
+    setState("sending");
+    const path = [project, found.device].map(encodeURIComponent).join("/");
+    const done = await fetch(`/api/devices/${path}`, { method: own ? "DELETE" : "PUT" })
+      .then((res) => res.ok)
+      .catch(() => false);
+    if (done) setMarked(!own);
+    setState(done ? "" : "failed");
+  };
+  return (
+    <>
+      {state === "failed" && (
+        <span role="alert" className="text-xs text-destructive">
+          {messages.notMarked}
+        </span>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="font-normal"
+        disabled={state === "sending"}
+        onClick={() => void change()}
+      >
+        {own ? messages.notMyDevice : messages.myDevice}
+      </Button>
+    </>
   );
 }
