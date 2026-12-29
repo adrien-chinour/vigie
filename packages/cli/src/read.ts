@@ -21,7 +21,8 @@ import type { ErrorGroup, Occurrence, Operation, SignalRow, VitalRow } from "@vi
 export const READ_USAGE = `Reading, from anywhere (--json for programs, --since 90m|24h|7d, --env prod, --release 1.4.0):
   vigie status                              every project: volume, errors, last signal (24h)
   vigie errors <project> [--new] [--grep x] errors grouped by cause (7d); --new: never seen before
-  vigie error <fingerprint>                 one error: stack, releases, what came just before it (90d)
+  vigie error <fingerprint>                 one error: stack, releases, what came just before it (90d);
+                                            [--project x] [--env x] when it is in several places
   vigie session <id>                        all that happened in a session, in order
   vigie logs <project> [--level warn] [--grep x] [--limit 100]
                                             log lines, latest first (24h)
@@ -112,6 +113,8 @@ interface Answer {
 interface Options {
   since: number | undefined;
   env: string;
+  /** What was typed, to look in one place only: `env` has a default, and an error may be anywhere. */
+  only: { project: string | undefined; env: string | undefined; since: string | undefined };
   release: string;
   grep: string;
   level: string;
@@ -131,7 +134,8 @@ export async function read(args: readonly string[], ask: Ask, now = Date.now()):
         json: { type: "boolean", default: false },
         new: { type: "boolean", default: false },
         since: { type: "string" },
-        env: { type: "string", default: "prod" },
+        env: { type: "string" },
+        project: { type: "string" },
         release: { type: "string", default: "" },
         grep: { type: "string", default: "" },
         level: { type: "string", default: "" },
@@ -152,8 +156,12 @@ export async function read(args: readonly string[], ask: Ask, now = Date.now()):
     throw new UsageError(`--level: ${LEVELS.join(", ")} expected`);
   if (rest.length !== command.takes.length)
     throw new UsageError(`vigie ${[name, ...command.takes.map((t) => `<${t}>`)].join(" ")} expected`);
+  if (values.project !== undefined && name !== "error")
+    throw new UsageError("--project: only for vigie error");
   const { data, text } = await command.run(rest, ask, {
     ...values,
+    env: values.env ?? "prod",
+    only: { project: values.project, env: values.env, since: values.since },
     since: values.since === undefined ? undefined : parseSince(values.since),
     limit,
     fresh: values.new,
@@ -220,7 +228,10 @@ const COMMANDS = {
     async run([start = ""], ask, o) {
       if (!/^[0-9a-f]{4,16}$/.test(start))
         throw new UsageError("a fingerprint, or its first characters, expected");
-      // Whatever the project: the fingerprint is enough.
+      // Whatever the project and the environment, unless told: most often the fingerprint is enough.
+      const { project, env, since } = o.only;
+      const inProject = project === undefined ? sql`true` : sql`project = ${project}`;
+      const inEnv = env === undefined ? sql`true` : sql`env = ${env}`;
       const scope = scopeOf("", o, 90 * DAY);
       const found = await ask<{ fingerprint: string; project: string; env: string }>(
         compile(
@@ -228,7 +239,7 @@ const COMMANDS = {
             SELECT fingerprint, project, env, any(name) AS error, count() AS count, uniqExact(session) AS sessions,
               uniqExact(device) AS devices, toUnixTimestamp64Milli(min(received_at)) AS first_seen,
               toUnixTimestamp64Milli(max(received_at)) AS last_seen, groupUniqArray(release) AS releases
-            FROM signals WHERE kind = 'error' AND startsWith(fingerprint, ${start}) AND ${filters}
+            FROM signals WHERE kind = 'error' AND startsWith(fingerprint, ${start}) AND ${inProject} AND ${inEnv} AND ${filters}
             GROUP BY fingerprint, project, env ORDER BY count DESC LIMIT 20`,
           scope,
         ),
@@ -237,7 +248,18 @@ const COMMANDS = {
       if (!group)
         return { data: null, text: "nothing: widen --since, or list them with vigie errors <project>" };
       if (found.length > 1)
-        return { data: found, text: `${found.length} errors start like this\n${table(found)}` };
+        return {
+          data: found,
+          text: [
+            `${found.length} errors start like this`,
+            table(found),
+            "\nto open one of them",
+            ...found.map(
+              (f) =>
+                `vigie error ${f.fingerprint} --project ${f.project} --env ${f.env}${since ? ` --since ${since}` : ""}`,
+            ),
+          ].join("\n"),
+        };
       const own = { ...scope, project: group.project, env: group.env, release: o.release };
       const [latest, browsers] = await Promise.all([
         ask<Occurrence>(compile(occurrences(group.fingerprint, 10), own)),
