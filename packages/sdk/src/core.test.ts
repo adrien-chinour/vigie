@@ -225,3 +225,48 @@ it("drops the values JSON refuses, and sends the rest", async () => {
   ]);
   expect(core.pending).toBe(0);
 });
+
+/** A server that answers when told to. */
+function slowly(enabled?: () => boolean) {
+  const bodies: Batch[] = [];
+  const answers: ((ok: boolean) => void)[] = [];
+  const { core } = setup(
+    {
+      send: (body) => {
+        bodies.push(JSON.parse(body) as Batch);
+        return new Promise((done) => answers.push((ok) => done({ ok, status: ok ? 202 : 503 })));
+      },
+    },
+    enabled,
+  );
+  const names = () => bodies.map((b) => b.signals.map((s) => s.name));
+  const turn = () => new Promise((done) => setTimeout(done));
+  return { core, bodies, answers, names, turn };
+}
+
+it("stops at the batch under way when the user refuses", async () => {
+  let on = true;
+  const { core, bodies, answers } = slowly(() => on);
+  for (let i = 0; i < 2 * BATCH; i++) core.add("event", "e");
+  const flush = core.flush();
+  on = false;
+  answers[0]!(true);
+  await flush;
+  expect(bodies).toHaveLength(1);
+  on = true;
+  await core.flush();
+  expect(bodies).toHaveLength(1);
+});
+
+it("forgets what was refused, even accepted again before the next batch", async () => {
+  let on = true;
+  const { core, bodies, answers } = slowly(() => on);
+  for (let i = 0; i < 2 * BATCH; i++) core.add("event", "e");
+  const flush = core.flush();
+  on = false;
+  core.add("event", "refused");
+  on = true;
+  answers[0]!(true);
+  await flush;
+  expect(bodies).toHaveLength(1);
+});

@@ -230,7 +230,12 @@ export class Core {
       this.sending = true;
       try {
         this.build();
-        for (const batch of this.batches) if (!(await this.deliver(batch, false))) break;
+        for (const batch of this.batches) {
+          // The user may refuse while a batch travels: those that follow must not leave.
+          if (!this.enabled) return this.clear();
+          if (!this.batches.includes(batch)) continue;
+          if (!(await this.deliver(batch, false))) break;
+        }
       } finally {
         this.sending = false;
       }
